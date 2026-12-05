@@ -139,7 +139,7 @@ export function makeFixedRooms(){
 }
 export function fixedLayout(width,height){
  const scale=Math.min(.9,(width-24)/(15*32),(height-24)/(18*32));
- return {scale,x:(width-15*32*scale)/2,y:height-18-15*32*scale,width:15*32*scale,height:15*32*scale};
+ return {scale,x:(width-15*32*scale)/2,y:height-18-15*32*scale,width:15*32*scale,height:15*32*scale,skyDepth:height>=width?96:128};
 }
 const traveller=p=>({x:p.x,y:p.y,px:p.x,py:p.y,path:[],arrival:null,moving:false,stride:0,face:'up'});
 export function createFixedJourney({onRoom=()=>{},onStep=()=>{},onTalk=()=>{},onReturn=()=>{},onTransition=()=>{}}={}){

@@ -78,6 +78,7 @@ This replaces the nonstop prototype phase of 2026-10-21 and the daily 15:00 afte
 - Courtyard floors belong to the ground layer; their columns sort separately by their feet. Sprite contours/light exclude faint cast shadows, and effect padding must contain the full moving shape ([OBJECT-SHAPES](docs/FIXED-OBJECT-SHAPES.md)). Atlas-only structural repairs live in `fixed-object-art.js`.
 - Atlas look (producer chat 2026-11-14): chic, quietly graded land below the far panorama (`gradeLand`) and a clear, beautiful sky — translucent day light, emotional dusk afterglow, night stars and far home lights (`drawSkyAir`, `drawNightLights` in `fixed-sky.js`). Pixel art stays unsmoothed.
 - The atlas has 44 residents across 43 boards: short, individually authored two-line conversations (`fixed-people.js`). New residents are placed after features without changing terrain; quiet plains and the closed court remain unpopulated ([PEOPLE](docs/FIXED-PEOPLE.md)).
+- Optional distant destinations live inside the paper map and queue only the next real exit, with no goal/history storage or travel HUD. Portrait backgrounds reserve more open sky while keeping the walking board's scale/position; panorama/sky/night lights share their horizon ([ADVENTURE-SKY](docs/FIXED-ADVENTURE-SKY.md)).
 - The closed court keeps its quiet state.
 - 88 boards carry seeded, physically honest playful landforms that are rejected whenever any lane, doorstep or person would be cut off. No items, quests, scores or saved progress.
 
