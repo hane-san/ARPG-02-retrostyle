@@ -1,6 +1,6 @@
 import {drawLeafCluster} from './fixed-nature-art.js';
 import {fixedSource} from './fixed-journey-data.js';
-import {FIXED_SKIES} from './fixed-sky.js';
+import {FIXED_SKIES,panoramaTop,skyFloor} from './fixed-sky.js';
 // Producer request 2026-11-12, portrait first: the walkable board and its
 // objects stand in front, and the place itself lies behind them. Cells of a
 // board outside its walkable land become that land's natural surroundings
@@ -93,7 +93,7 @@ export function drawSurroundings(c,room){const layer=surroundingsLayer(room);if(
 export function keepsCliffFaces(room){return room.land==='ridge'||!!room.skyline;}
 // The region beyond the boards, from far to near, in front of the sky.
 export function drawPanorama(c,room,w,h,l,time,distant=null,afterMiddle=null){
- const s=l.scale,top=l.y-128*s,horizon=Math.max(24*s,top*.58),kind=surroundingKind(room),col=colours(room,kind),sky=FIXED_SKIES[room.sky],haze=sky?sky.colors[3]:'#e6e3d0',far=mix(col[1],haze,.62),mid=mix(col[0],haze,.38),near=mix(col[0],haze,.12);
+ const s=l.scale,top=panoramaTop(l),horizon=skyFloor(l),kind=surroundingKind(room),col=colours(room,kind),sky=FIXED_SKIES[room.sky],haze=sky?sky.colors[3]:'#e6e3d0',far=mix(col[1],haze,.62),mid=mix(col[0],haze,.38),near=mix(col[0],haze,.12);
  const bearing=(room.col||0)*.37+(room.row||0)*.11,ridge=(i,amp,freq,phase)=>{const t=i*freq+bearing+phase;return horizon-amp*s*(.5+.3*Math.sin(t)+.16*Math.sin(t*2.3+phase*1.7)+.09*Math.sin(t*5.1+phase*2.9)+.06*Math.cos(t*.43+phase));};
  // Each band is lit from above and settles into its own colour lower down,
  // so the layers read as land in air rather than as flat stripes.

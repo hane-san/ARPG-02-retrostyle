@@ -154,3 +154,15 @@
 .reading .area-card,.panel-open .area-card{opacity:0}
 @media(orientation:landscape) and (max-height:500px){.area-card{top:calc(env(safe-area-inset-top,0px) + 8%)}}
 @media(prefers-reduced-motion:reduce){.area-card{transition:opacity .35s linear;transform:translate(-50%,0)}}
+
+/* Optional paper-map destinations; nothing follows the traveller on the field. */
+.journey-mode .fixed-destinations{grid-column:1/-1;margin:12px 0;color:#48666b;border-top:1px solid #cad1bf}
+.journey-mode .fixed-destinations summary{min-height:44px;display:list-item;align-content:center;cursor:pointer;font-weight:650}
+.journey-mode .fixed-destinations p{font-size:13px;line-height:1.75;margin:6px 0 10px}
+.journey-mode .fixed-destinations section{padding:12px 0;border-top:1px solid #d8dccd}
+.journey-mode .fixed-destinations h3{font:500 17px var(--journey-serif,serif);margin:0}
+.journey-mode .fixed-destinations button{min-height:44px;padding:9px 12px;max-width:100%;text-align:left;background:#e0e4d6;border:1px solid #cad1bf;border-radius:9px;color:#365d60;font-size:13px}
+.journey-mode .fixed-destinations span{font-size:13px;color:#657f6a}
+.fixed-sample .map-sheet .sheet-head{box-shadow:0 -18px 0 var(--journey-paper)}
+.journey-mode .fixed-destinations summary{-webkit-tap-highlight-color:transparent;user-select:none}
+.journey-mode .fixed-destinations summary:focus-visible{outline:2px solid #789d94;outline-offset:2px}

@@ -24,10 +24,12 @@ export function drawFixedSky(c,room,w,h,l,time){
  if(p.stars)for(let i=0;i<44;i++){const x=((i*131+Math.floor(col)*37)%997)/997*w,y=((i*67+Math.floor(row)*29)%277)/277*horizon*.69;R(c,x,y,i%9===0?2:1,i%9===0?2:1,p.moon?'#e5e6db99':'#f5e7d75c');}
  const sunX=w*(room.skyline?.28+col*.045:p.moon?.77:col%2>.5?.29:.68),sunY=p.sun&&!p.moon?vis*.84:horizon*(p.moon?.29:.34),radius=(p.moon?11:p.sun?19:10)*s;
  const glow=c.createRadialGradient(sunX,sunY,radius,sunX,sunY,Math.max(60,w*.37));glow.addColorStop(0,(p.sun||'#f6efd5')+(p.moon?'19':'66'));glow.addColorStop(1,p.colors[3]+'00');R(c,sunX-w*.4,sunY-w*.4,w*.8,w*.8,glow);
- if(!p.fog){c.fillStyle=p.sun||'#f2efdc';c.beginPath();c.arc(sunX,sunY,radius,0,Math.PI*2);c.fill();}
- for(let layer=0;layer<3;layer++)for(let i=0;i<4;i++){
-  const seed=(i*17+layer*13+Math.floor(row)*5)%19/19,ww=w*(.22+seed*.15),x=((i*.31+layer*.13+col*.025+Math.sin(time/125000+seed*6)*.015)%1.45-.2)*w,y=horizon*(.18+layer*.22+seed*.05),hh=(7+seed*15)*s;
-  c.save();c.globalAlpha*=layer===0?.28:layer===1?.56:.76;cloud(c,x,y,ww,hh);const shade=c.createLinearGradient(0,y-hh,0,y+hh);shade.addColorStop(0,p.cloud);shade.addColorStop(.55,p.cloud);shade.addColorStop(1,p.shade);c.fillStyle=shade;c.fill();c.restore();
+ if(!p.fog&&(p.sun||p.moon)){c.fillStyle=p.sun||'#f2efdc';c.beginPath();c.arc(sunX,sunY,radius,0,Math.PI*2);c.fill();}
+ // Clouds keep their own proportions on a wide screen. The atlas bearing
+ // samples one distant field, with broad clear gaps rather than parallel rows.
+ for(const cloudlet of skyClouds(room,w,vis,s,time)){
+  const {x,y,width:ww,height:hh,high}=cloudlet;c.save();c.globalAlpha*=p.fog?.18:high?.28:.53;
+  cloud(c,x,y,ww,hh);const shade=c.createLinearGradient(0,y-hh,0,y+hh);shade.addColorStop(0,p.cloud);shade.addColorStop(.55,p.cloud);shade.addColorStop(1,p.shade);c.fillStyle=shade;c.fill();c.restore();
  }
  if(p.snow||room.sourceIndex===4){
   for(let layer=0;layer<3;layer++){
@@ -60,7 +62,19 @@ export function drawFixedSky(c,room,w,h,l,time){
 // long lit cloud streaks, and night skies get a slow twinkle and a faint
 // river of stars. Everything is translucent, so each palette shows through.
 // The visible floor of the open sky: where the distant panorama begins.
-export const skyFloor=l=>Math.max(24*l.scale,(l.y-128*l.scale)*.58);
+export const panoramaTop=l=>l.y-(l.skyDepth??128)*l.scale;
+export const skyFloor=l=>Math.max(24*l.scale,panoramaTop(l)*(l.skyDepth===96?.64:.58));
+export function skyClouds(room,w,horizon,s,time){
+ const col=room.skyAnchor?.x??room.col??0,row=room.skyAnchor?.y??room.row??0,origin=col*38+row*11+time/18000,out=[];
+ for(let band=0;band<2;band++){
+  const step=320,shift=band*137,lo=Math.floor((origin-w/(2*s)-shift)/step)-1,hi=Math.ceil((origin+w/(2*s)-shift)/step);
+  for(let i=lo;i<=hi;i++){
+   const seed=(Math.sin(i*127.1+band*311.7)*43758.5453)%1,q=seed-Math.floor(seed),width=(band?115+q*68:156+q*62)*s,height=(band?18+q*12:5+q*5)*s;
+   out.push({x:w/2+(i*step+shift-origin)*s,y:horizon*(band?.52+q*.19:.13+q*.15),width,height,high:!band});
+  }
+ }
+ return out;
+}
 export const CLEAR_SKY={colors:['#5f9cc4','#9bcbdc','#d3e7e6','#f1ead6','#f8e2c0'],cloud:'#fff6e4',shade:'#b3c4d2'};
 const dusk=p=>!!p.sun&&!p.moon;
 export function drawSkyAir(c,p,w,horizon,s,time,col=0,row=0){
@@ -90,7 +104,7 @@ export function drawSkyAir(c,p,w,horizon,s,time,col=0,row=0){
 // the panorama. They breathe slowly; nothing about them is walkable.
 export function drawNightLights(c,room,w,h,l,time,alpha=1){
  const p=FIXED_SKIES[room.sky];if(!p?.stars||alpha<=0)return;
- const s=l.scale,top=l.y-128*s,horizon=skyFloor(l),col=Math.floor(room.col||0),row=Math.floor(room.row||0);
+ const s=l.scale,top=panoramaTop(l),horizon=skyFloor(l),col=Math.floor(room.col||0),row=Math.floor(room.row||0);
  c.save();
  for(let i=0;i<18;i++){const seed=((i*37+col*11+row*7)%23)/23,x=((i*.137+seed*.31+col*.07)%1)*w,y=horizon+(4+seed*Math.max(8,(top-horizon)*.55))*1,tw=.65+.35*Math.sin(time/(1400+i*61)+i);
   const glow=c.createRadialGradient(x,y,0,x,y,6*s);glow.addColorStop(0,'#ffd99a99');glow.addColorStop(1,'#ffd99a00');c.globalAlpha=alpha*tw*.8;R(c,x-6*s,y-6*s,12*s,12*s,glow);c.globalAlpha=alpha*tw;R(c,x-.8*s,y-.8*s,1.6*s,1.6*s,'#ffe7b8');}

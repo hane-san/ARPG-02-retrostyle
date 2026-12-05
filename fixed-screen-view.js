@@ -1,3 +1,4 @@
+import {WALKING_DESTINATIONS,nextWalkingLeg} from './fixed-trails.js';
 import {createFixedJourney,fixedLayout,gatePoint,fixedExitTarget,fixedChartSize} from './fixed-screens.js';
 import {drawFixedRoom,releaseFixedArt} from './fixed-screen-art.js';
 import {fixedSource} from './fixed-journey-data.js';
@@ -83,7 +84,7 @@ export function createFixedScreenView({stage,paused,audible,onAmbient,onPlace,on
  const view={
   get active(){return state.active;},get areaCue(){return lastCue;},get room(){return state.room;},get transitioning(){return !!state.transition;},canvas,
   enter(){cancel();held.clear();latched.clear();lastCue=null;lastQuiet=false;lastArea=null;areaClock=0;state.enter();canvas.hidden=false;document.body.classList.add('fixed-sample');const r=stage.getBoundingClientRect();view.resize({...screen,w:r.width,h:r.height});last=null;paintAt=-Infinity;canvas.focus({preventScroll:true});},
-  leave(){releaseFixedArt(c);state.leave();water.update({x:0,y:0},performance.now(),false);onAmbient([],[]);cancel();held.clear();latched.clear();canvas.hidden=true;canvas.setAttribute('aria-busy','false');canvas.width=canvas.height=1;document.body.classList.remove('fixed-sample');},
+  leave(){document.getElementById('fixedDestinations')?.remove();releaseFixedArt(c);state.leave();water.update({x:0,y:0},performance.now(),false);onAmbient([],[]);cancel();held.clear();latched.clear();canvas.hidden=true;canvas.setAttribute('aria-busy','false');canvas.width=canvas.height=1;document.body.classList.remove('fixed-sample');},
   resize(value){screen={...value};cancel();if(state.active){canvas.width=Math.max(1,Math.round(screen.w*screen.dpr));canvas.height=Math.max(1,Math.round(screen.h*screen.dpr));state.finishTransition();}paintAt=-Infinity;},
   projectHero(){return project({x:state.hero.px,y:state.hero.py});},
   key(e){
@@ -123,6 +124,18 @@ export function createFixedScreenView({stage,paused,audible,onAmbient,onPlace,on
    const hx=(state.room.col*15+state.hero.px+.5)*s,hy=(state.room.row*15+state.hero.py+.5)*s;g.fillStyle='#fae5a1';g.strokeStyle='#395f6b';g.lineWidth=2*fontScale;g.beginPath();g.arc(hx,hy,5*fontScale,0,Math.PI*2);g.fill();g.stroke();g.fillStyle='#395f6b';g.beginPath();g.arc(hx,hy,1.6*fontScale,0,Math.PI*2);g.fill();
    // Exits in compass order, with an arrow; the room name is never split from it.
    const arrows={N:'↑',E:'→',S:'↓',W:'←'};zoneList.replaceChildren();for(const d of ['N','E','S','W'].filter(d=>state.room.connections[d])){const id=state.room.connections[d],b=document.createElement('button');b.dataset.fixedExit=d;b.textContent=arrows[d]+' '+state.rooms.find(r=>r.id===id).name;b.setAttribute('aria-label',{N:'北',E:'東',S:'南',W:'西'}[d]+'、'+state.rooms.find(r=>r.id===id).name+'へ歩く');b.addEventListener('click',()=>{state.walkTo(gatePoint(d,state.room));document.querySelector('#mapPanel [data-close]').click();});zoneList.append(b);}
+   document.getElementById('fixedDestinations')?.remove();
+   const guide=document.createElement('details');guide.id='fixedDestinations';guide.className='fixed-destinations';
+   const heading=document.createElement('summary');heading.textContent='旅の行き先';guide.append(heading);
+   const intro=document.createElement('p');intro.textContent='遠くの景色を選んで、まずはひとつ隣の土地へ。道中の寄り道も、ご自由に。';guide.append(intro);
+   for(const goal of WALKING_DESTINATIONS){
+    const leg=nextWalkingLeg(state.rooms,state.room.id,goal.id),card=document.createElement('section'),title=document.createElement('h3'),text=document.createElement('p');
+    card.dataset.walkingDestination=goal.id;title.textContent=goal.title;text.textContent=leg.arrived?goal.arrival:goal.promise;card.append(title,text);
+    if(leg.arrived){const here=document.createElement('span');here.textContent='この景色に到着';card.append(here);}
+    else{const button=document.createElement('button'),next=state.rooms.find(r=>r.id===leg.nextId);button.dataset.fixedTrail=goal.id;button.textContent={N:'北',E:'東',S:'南',W:'西'}[leg.direction]+'・'+next.name+'から';button.setAttribute('aria-label',goal.title+'、まず'+button.textContent+'歩く');button.addEventListener('click',()=>{state.walkTo(gatePoint(leg.direction,state.room));document.querySelector('#mapPanel [data-close]').click();});card.append(button);}
+    guide.append(card);
+   }
+   zoneList.after(guide);
   },
   mapTap(x,y,mini){const r=mini.getBoundingClientRect(),chart=fixedChartSize(),wx=(x-r.left)/r.width*chart.w,wy=(y-r.top)/r.height*chart.h,col=Math.floor(wx/15),row=Math.floor(wy/15),target=state.rooms.find(a=>a.col===col&&a.row===row);if(!target)return;if(target===state.room)state.walkTo({x:Math.floor(wx)%15,y:Math.floor(wy)%15});else{const d=Object.keys(state.room.connections).find(d=>state.room.connections[d]===target.id);if(d)state.walkTo(gatePoint(d,state.room));}}
  };

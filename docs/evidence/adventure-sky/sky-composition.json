@@ -1,0 +1,134 @@
+[
+  {
+    "width": 320,
+    "sky": "blue",
+    "start": true,
+    "end": true
+  },
+  {
+    "width": 320,
+    "sky": "violet",
+    "start": true,
+    "end": true
+  },
+  {
+    "width": 320,
+    "sky": "copper",
+    "start": true,
+    "end": true
+  },
+  {
+    "width": 320,
+    "sky": "coral",
+    "start": true,
+    "end": true
+  },
+  {
+    "width": 320,
+    "sky": "mint",
+    "start": true,
+    "end": true
+  },
+  {
+    "width": 320,
+    "sky": "amber",
+    "start": true,
+    "end": true
+  },
+  {
+    "width": 320,
+    "sky": "haze",
+    "start": true,
+    "end": true
+  },
+  {
+    "width": 320,
+    "sky": "rose",
+    "start": true,
+    "end": true
+  },
+  {
+    "width": 320,
+    "sky": "mist",
+    "start": true,
+    "end": true
+  },
+  {
+    "width": 320,
+    "sky": "glacier",
+    "start": true,
+    "end": true
+  },
+  {
+    "width": 320,
+    "sky": "indigo",
+    "start": true,
+    "end": true
+  },
+  {
+    "width": 390,
+    "sky": "blue",
+    "start": true,
+    "end": true
+  },
+  {
+    "width": 390,
+    "sky": "violet",
+    "start": true,
+    "end": true
+  },
+  {
+    "width": 390,
+    "sky": "copper",
+    "start": true,
+    "end": true
+  },
+  {
+    "width": 390,
+    "sky": "coral",
+    "start": true,
+    "end": true
+  },
+  {
+    "width": 390,
+    "sky": "mint",
+    "start": true,
+    "end": true
+  },
+  {
+    "width": 390,
+    "sky": "amber",
+    "start": true,
+    "end": true
+  },
+  {
+    "width": 390,
+    "sky": "haze",
+    "start": true,
+    "end": true
+  },
+  {
+    "width": 390,
+    "sky": "rose",
+    "start": true,
+    "end": true
+  },
+  {
+    "width": 390,
+    "sky": "mist",
+    "start": true,
+    "end": true
+  },
+  {
+    "width": 390,
+    "sky": "glacier",
+    "start": true,
+    "end": true
+  },
+  {
+    "width": 390,
+    "sky": "indigo",
+    "start": true,
+    "end": true
+  }
+]

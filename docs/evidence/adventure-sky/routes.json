@@ -1,0 +1,88 @@
+[
+  {
+    "width": 320,
+    "goal": "terraced-fields",
+    "visited": [
+      "watershed-wheel",
+      "empty-basin",
+      "glass-reflection",
+      "wet-stairs",
+      "wet-temple",
+      "glass-court",
+      "terraced-fields"
+    ],
+    "returned": "watershed-wheel"
+  },
+  {
+    "width": 320,
+    "goal": "glacier-rest",
+    "visited": [
+      "watershed-wheel",
+      "answer-wall",
+      "buried-threshold",
+      "white-steppe",
+      "sandbar-light",
+      "glacier-rest"
+    ],
+    "returned": "watershed-wheel"
+  },
+  {
+    "width": 320,
+    "goal": "night-arch",
+    "visited": [
+      "watershed-wheel",
+      "answer-wall",
+      "buried-threshold",
+      "white-steppe",
+      "sandbar-light",
+      "dotted-holiday",
+      "fog-coast",
+      "river-lamps",
+      "night-arch"
+    ],
+    "returned": "watershed-wheel"
+  },
+  {
+    "width": 390,
+    "goal": "terraced-fields",
+    "visited": [
+      "watershed-wheel",
+      "empty-basin",
+      "glass-reflection",
+      "wet-stairs",
+      "wet-temple",
+      "glass-court",
+      "terraced-fields"
+    ],
+    "returned": "watershed-wheel"
+  },
+  {
+    "width": 390,
+    "goal": "glacier-rest",
+    "visited": [
+      "watershed-wheel",
+      "answer-wall",
+      "buried-threshold",
+      "white-steppe",
+      "sandbar-light",
+      "glacier-rest"
+    ],
+    "returned": "watershed-wheel"
+  },
+  {
+    "width": 390,
+    "goal": "night-arch",
+    "visited": [
+      "watershed-wheel",
+      "answer-wall",
+      "buried-threshold",
+      "white-steppe",
+      "sandbar-light",
+      "dotted-holiday",
+      "fog-coast",
+      "river-lamps",
+      "night-arch"
+    ],
+    "returned": "watershed-wheel"
+  }
+]
