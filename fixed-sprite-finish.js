@@ -81,6 +81,9 @@ export function drawFinished(c,key,box,draw,time,{texture=null,shadow=true,finis
  if(e.animated){layers(e,draw,time);}else if(!e.ready){layers(e,draw,time);e.ready=true;}
  const place=img=>{if(img)c.drawImage(img,box.x-e.padding.left+e.trim.sx/RES,box.y-e.padding.top+e.trim.sy/RES,img.width/RES,img.height/RES);};
  // A soft contact shadow, a little to the lower right of the footprint.
- if(shadow){c.save();c.fillStyle=`rgba(28,40,38,${e.finish.shadow})`;c.beginPath();c.ellipse(box.x+box.w/2+5,box.y+box.h-3,box.w/2+9,Math.min(16,6+box.h*.12),0,0,Math.PI*2);c.fill();c.restore();}
+ // Given the object's real feet, each foot casts its own shadow, so a slim
+ // pole or a pair of piers does not sit on one wide dark plate (2026-12-06).
+ if(Array.isArray(shadow)){c.save();c.fillStyle=`rgba(28,40,38,${e.finish.shadow})`;c.beginPath();for(const f of shadow){const cx=f.x+f.w/2+4,cy=f.y+f.h-3;c.moveTo(cx+f.w/2+6,cy);c.ellipse(cx,cy,f.w/2+6,Math.min(13,5+f.h*.1),0,0,Math.PI*2);}c.fill();c.restore();}
+ else if(shadow){c.save();c.fillStyle=`rgba(28,40,38,${e.finish.shadow})`;c.beginPath();c.ellipse(box.x+box.w/2+5,box.y+box.h-3,box.w/2+9,Math.min(16,6+box.h*.12),0,0,Math.PI*2);c.fill();c.restore();}
  place(e.under);draw(c,time);place(e.over);
 }
