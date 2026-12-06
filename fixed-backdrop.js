@@ -89,6 +89,8 @@ export function surroundingsLayer(room){
  return canvas;
 }
 export function drawSurroundings(c,room){const layer=surroundingsLayer(room);if(layer)c.drawImage(layer,0,0,480,480);}
+// The colour of the nearest land in the panorama, behind the board's top edge.
+export function nearLandColour(room){const kind=surroundingKind(room),col=colours(room,kind),sky=FIXED_SKIES[room.sky];return mix(col[0],sky?sky.colors[3]:'#e6e3d0',.12);}
 // Whether the old floating-island cliff faces still belong under the land.
 export function keepsCliffFaces(room){return room.land==='ridge'||!!room.skyline;}
 // The region beyond the boards, from far to near, in front of the sky.
@@ -179,8 +181,8 @@ function edgePiece(c,kind,col,x,y,side){
 // continuous path with rounded corners and a darker worn edge. Stairs, bridges,
 // water, building feet and channels keep their own art. Static and cached.
 const GROUND={
- grass:(p,c)=>({base:mix(c[2],c[1],.3),patch:mix(c[1],c[0],.25),fleck:c[0],path:mix(p[1],'#d6bf8e',.55)}),
- garden:(p,c)=>({base:mix(c[2],c[1],.25),patch:mix(c[1],c[0],.2),fleck:c[3],path:mix(p[1],'#e3d3aa',.5),flowers:true}),
+ grass:(p,c)=>({base:mix(c[2],c[1],.4),patch:mix(c[1],c[0],.25),fleck:c[0],path:mix(p[1],'#d6bf8e',.55)}),
+ garden:(p,c)=>({base:mix(c[2],c[1],.36),patch:mix(c[1],c[0],.2),fleck:c[3],path:mix(p[1],'#e3d3aa',.5),flowers:true}),
  fields:(p,c)=>({base:mix(c[1],'#a9c58a',.45),patch:mix(c[0],c[1],.5),fleck:c[3],path:mix(p[1],'#d2b98a',.55)}),
  canopy:(p,c)=>({base:mix(c[2],'#8aa06a',.5),patch:mix(c[1],'#5f7f4f',.35),fleck:'#b49a6a',path:mix(p[1],'#c9b386',.6),leaves:true}),
  marsh:(p,c)=>({base:mix(c[1],'#9cb889',.45),patch:mix(c[0],c[1],.5),fleck:c[2],path:mix(p[1],'#cdbd94',.55)}),
@@ -196,8 +198,16 @@ const GROUND={
 const NATURAL=new Set(['g','t','o','h']),PATHS=new Set(['=']),JOINS=new Set(['=','s','b']);
 const groundCaches=new Map();
 export function groundStyle(room){const kind=surroundingKind(room);return GROUND[kind](paletteOf(room),colours(room,kind));}
-export function groundLayer(room,light=null){
- const key=room.id;if(groundCaches.has(key)){const v=groundCaches.get(key);groundCaches.delete(key);groundCaches.set(key,v);return v;}
+// A soft wash from one board edge three cells inwards (2026-12-06). It follows
+// whatever ground shape is clipped, so no square cell or band end shows.
+function seamRamp(c,d,col,alpha){
+ const v=d==='N'||d==='S',a=d==='W'||d==='N'?0:480,b=d==='W'||d==='N'?96:384,g=v?c.createLinearGradient(0,a,0,b):c.createLinearGradient(a,0,b,0),A=k=>Math.round(k*255).toString(16).padStart(2,'0');
+ g.addColorStop(0,col+A(alpha));g.addColorStop(.5,col+A(alpha*.38));g.addColorStop(1,col+'00');c.fillStyle=g;if(v)c.fillRect(0,Math.min(a,b),480,96);else c.fillRect(Math.min(a,b),0,96,480);
+}
+// tints: [{d,natural,road}] — the shared colours towards which each seam's
+// edge strip leans. They depend on the boards, not on the width of a band.
+export function groundLayer(room,light=null,tints=null){
+ const key=room.id+(tints?.length?'|'+tints.map(t=>t.d+t.natural+t.road).join(','):'');if(groundCaches.has(key)){const v=groundCaches.get(key);groundCaches.delete(key);groundCaches.set(key,v);return v;}
  if(typeof document==='undefined')return null;
  const canvas=document.createElement('canvas');canvas.width=canvas.height=480*RES;const c=canvas.getContext('2d');c.scale(RES,RES);
  const kind=surroundingKind(room),g=groundStyle(room),at=(x,y)=>room.tileAt(x,y);
@@ -238,6 +248,25 @@ export function groundLayer(room,light=null){
   if(g.flowers&&f(10)<.22)for(let i=0;i<3;i++)R(c,X+6+f(i+11)*20,Y+6+f(i+14)*20,2,2,['#f4dbe2','#f6eeb6','#ffffff'][i]);
   if(g.leaves&&f(10)<.45)for(let i=0;i<3;i++)E(c,X+5+f(i+11)*22,Y+5+f(i+14)*22,2,1.2,['#c7a46a','#a9894f','#d7b97c'][i]);
  }
+ // 2026-12-06: where open ground meets the blocked surroundings, it settles
+ // into their colour over a few uneven pixels, so a walkable area no longer
+ // reads as a pale card laid on the land. Sky openings keep their clean edge.
+ const sc=colours(room,kind),edgeTone=['grass','garden','paving','saltflat','dryrock'].includes(kind)?mix(sc[1],sc[0],.28):sc[0];
+ const blocked=(x,y)=>x>=0&&y>=0&&x<=14&&y<=14&&at(x,y)===' '&&!(room.skyline&&y<3&&kind!=='canopy');
+ for(let y=0;y<15;y++)for(let x=0;x<15;x++){
+  if(!NATURAL.has(at(x,y)))continue;
+  for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]){
+   if(!blocked(x+dx,y+dy))continue;
+   const X=x*32,Y=y*32;
+   for(let i=0;i<4;i++){
+    const depth=7+noise(gx0+x,gy0+y,100+i+dx*5+dy*9)*9,a=X+i*8,b=Y+i*8;
+    const g2=dx?c.createLinearGradient(dx<0?X:X+32,0,dx<0?X+depth:X+32-depth,0):c.createLinearGradient(0,dy<0?Y:Y+32,0,dy<0?Y+depth:Y+32-depth);
+    g2.addColorStop(0,edgeTone+'70');g2.addColorStop(1,edgeTone+'00');c.fillStyle=g2;
+    if(dx)c.fillRect(dx<0?X:X+32-depth,b,depth,8);else c.fillRect(a,dy<0?Y:Y+32-depth,8,depth);
+   }
+  }
+ }
+ for(const t of tints||[])seamRamp(c,t.d,t.natural,.72);
  // Roads: one continuous path. A corner rounds where neither neighbour on
  // that corner continues the road (stairs and bridges continue it; so does the
  // board edge, where the road runs on into the next screen).
@@ -258,10 +287,27 @@ export function groundLayer(room,light=null){
    E(c,ex,ey,dx?.7+n*.8:3+n*2,dy?.7+n*.8:3+n*2,mix(g.base,g.path,.22));
   }
  }
+ if(tints?.length&&shapes.length){c.save();c.beginPath();for(const s of shapes){if(c.roundRect)c.roundRect(s.x*32,s.y*32,32,32,s.radii);else c.rect(s.x*32,s.y*32,32,32);}c.clip();for(const t of tints)seamRamp(c,t.d,t.road,.72);c.restore();}
  if(light?.light){c.globalAlpha=light.strength*.8;R(c,0,0,480,480,light.light);}
  // Wet ground along the water's edge.
  if(anyWater){c.save();c.clip(wet);c.globalAlpha=1;c.strokeStyle=kind==='sea'||g.sand?'rgba(120,98,64,.22)':'rgba(40,70,60,.18)';c.lineWidth=9;c.stroke(region);c.restore();}
  c.restore();
+ // 2026-12-06: and on the other side of that edge the thicket, forest or reeds
+ // begin with a little of the open ground's light, so the meeting is a soft
+ // fringe rather than a ruled cell line (bushes and crowns are drawn over it).
+ if(['grass','garden','canopy','marsh'].includes(kind))for(let y=0;y<15;y++)for(let x=0;x<15;x++){
+  if(!blocked(x,y))continue;
+  for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]){
+   const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>14||ny>14||!NATURAL.has(at(nx,ny)))continue;
+   const X=x*32,Y=y*32;
+   for(let i=0;i<4;i++){
+    const depth=6+noise(gx0+x,gy0+y,120+i+dx*5+dy*9)*9,a=X+i*8,b=Y+i*8;
+    const g2=dx?c.createLinearGradient(dx>0?X+32:X,0,dx>0?X+32-depth:X+depth,0):c.createLinearGradient(0,dy>0?Y+32:Y,0,dy>0?Y+32-depth:Y+depth);
+    g2.addColorStop(0,g.base+'7a');g2.addColorStop(1,g.base+'00');c.fillStyle=g2;
+    if(dx)c.fillRect(dx>0?X+32-depth:X,b,depth,8);else c.fillRect(a,dy>0?Y+32-depth:Y,8,depth);
+   }
+  }
+ }
  // Foam: a bright line just off the shore, broken now and then.
  if(anyWater&&any){c.save();c.clip(water);c.setLineDash([22,5,9,6]);c.lineCap='round';c.strokeStyle=kind==='sea'||g.sand?'rgba(255,255,255,.62)':'rgba(235,245,225,.36)';c.lineWidth=kind==='sea'||g.sand?3.2:2.2;c.stroke(region);c.setLineDash([]);c.strokeStyle=kind==='sea'||g.sand?'rgba(255,255,255,.16)':'rgba(235,245,225,.11)';c.lineWidth=kind==='sea'||g.sand?9:7;c.stroke(region);c.restore();}
  bushWall(c,room,kind);
@@ -302,4 +348,33 @@ export function drawCliffFace(c,room,x,y){
  R(c,X+rl,Y,32-rl-rr,3,mix(col[2],'#ffffff',.25));R(c,X+rl*.5,Y+3,32-(rl+rr)*.5,2,mix(col[1],col[0],.5));
  for(let i=0;i<2;i++)E(c,X+6+f(11+i)*20,Y+12+f(13+i)*14,2.4,1.4,mix(col[2],'#ffffff',.15));
 }
-export function drawGround(c,room,light){const layer=groundLayer(room,light);if(layer)c.drawImage(layer,0,0,480,480);}
+// 2026-12-06: where no neighbouring board is drawn, the board's own
+// surroundings and ground run on past its edge as a mirror image that fades
+// out, so the walkable board no longer ends on a ruled frame. open: {N,E,S,W}.
+export function drawEdgeLand(c,room,l,ox,oy,weight,open,light=null,tints=null){
+ const sur=surroundingsLayer(room),gnd=groundLayer(room,light,tints);if(!sur&&!gnd)return;
+ const s=l.scale,X=l.x+ox,Y=l.y+oy,W=l.width,H=l.height,side=64*s,top=30*s,path=groundStyle(room).path;
+ const zones={W:[X-side,Y,side,H],E:[X+W,Y,side,H],S:[X,Y+H,W,side],N:[X,Y-top,W,top]};
+ for(const d of ['W','E','S','N']){
+  if(!open[d])continue;const [zx,zy,zw,zh]=zones[d];
+  c.save();c.beginPath();c.rect(zx,zy,zw,zh);c.clip();
+  c.save();
+  if(d==='W'){c.translate(X,Y);c.scale(-s,s);}
+  else if(d==='E'){c.translate(X+W,Y);c.scale(-s,s);c.translate(-480,0);}
+  else if(d==='S'){c.translate(X,Y+H);c.scale(s,-s);c.translate(0,-480);}
+  else{c.translate(X,Y);c.scale(s,-s);}
+  if(sur)c.drawImage(sur,0,0,480,480);if(gnd)c.drawImage(gnd,0,0,480,480);
+  // Stairs, bridges and dry channels have no ground layer of their own:
+  // at the edge they run on as path (or channel bed) instead of a gap.
+  for(let j=0;j<15;j++)for(let k=0;k<2;k++){
+   const x=d==='W'?k:d==='E'?14-k:j,y=d==='N'?k:d==='S'?14-k:j,t=room.tileAt(x,y),col=t==='s'||t==='b'?path:t==='d'?'#b6a88c':null;
+   if(col)R(c,x*32,y*32,32,32,col);
+  }
+  c.restore();
+  c.globalCompositeOperation='destination-in';
+  const g=d==='W'?c.createLinearGradient(X,0,X-side,0):d==='E'?c.createLinearGradient(X+W,0,X+W+side,0):d==='S'?c.createLinearGradient(0,Y+H,0,Y+H+side):c.createLinearGradient(0,Y,0,Y-top),a=k=>`rgba(0,0,0,${(k*weight).toFixed(3)})`;
+  g.addColorStop(0,a(1));g.addColorStop(d==='N'?.35:.32,a(d==='N'?.42:.84));g.addColorStop(1,a(0));
+  c.fillStyle=g;c.fillRect(zx,zy,zw,zh);c.restore();
+ }
+}
+export function drawGround(c,room,light,tints=null){const layer=groundLayer(room,light,tints);if(layer)c.drawImage(layer,0,0,480,480);}

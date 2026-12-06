@@ -147,18 +147,20 @@ export function drawRegionalBuilding(c,box,culture,role='home',time=0,material=n
    R(c,X+6,wallTop,W-12,wallH,k.wall);for(let i=0;i<14;i++)R(c,X+10+((i*37)%Math.max(1,W-26)),wallTop+6+((i*23)%Math.max(1,wallH-12)),7,3,mix(k.wall,'#a5845a',.35));
    for(let i=0;i<Math.floor((W-12)/12);i++)ARCH(c,X+7+i*12,wallTop-6,10,7,k.wall);R(c,X+6,wallTop-1,W-12,2,mix(k.wall,'#8a6a45',.3));
    const dr=Math.min(W*.16,26);E(c,mid,wallTop-1,dr+2,dr*.95,ink);E(c,mid,wallTop-2,dr,dr*.9,k.roof);E(c,mid-dr*.35,wallTop-dr*.45,dr*.35,dr*.25,'#ffffff55');R(c,mid-1,wallTop-dr-8,2,8,'#8a6a45');E(c,mid,wallTop-dr-8,2.4,2.4,k.accent);
-   const tx=X+W*.8;R(c,tx-9,wallTop-H*.55,18,H*.55,ink);R(c,tx-7.5,wallTop-H*.55+1.5,15,H*.55,mix(k.wall,'#e9cfa0',.3));for(let i=0;i<3;i++)R(c,tx-5+i*4,wallTop-H*.5,2,10,ink);R(c,tx-10,wallTop-H*.55-3,20,4,k.frame);
+   // A small hut keeps one dome and one door; the tower and window crowded it (2026-12-06).
+   const tx=X+W*.8;if(W>=100){R(c,tx-9,wallTop-H*.55,18,H*.55,ink);R(c,tx-7.5,wallTop-H*.55+1.5,15,H*.55,mix(k.wall,'#e9cfa0',.3));for(let i=0;i<3;i++)R(c,tx-5+i*4,wallTop-H*.5,2,10,ink);R(c,tx-10,wallTop-H*.55-3,20,4,k.frame);}
    POINTED(c,mid-12,base-wallH*.7,24,wallH*.7,k.trim);POINTED(c,mid-9,base-wallH*.66,18,wallH*.66,'#5c4330');for(let i=0;i<5;i++)R(c,mid-12+i*5,base-wallH*.72,3,3,i%2?k.accent:'#f1ede2');
-   for(const jx of [X+W*.18,X+W*.26]){E(c,jx,base-6,5,7,ink);E(c,jx,base-6,4,6,'#c4774c');R(c,jx-2,base-14,4,3,'#c4774c');}
-   win(X+W*.3,wallTop+wallH*.2,10,10,false);if(role==='inn')lamps();if(role==='kitchen')awning();if(role==='cloth')cloth();break;}
+   for(const jx of W>=100?[X+W*.18,X+W*.26]:[X+W*.2]){E(c,jx,base-6,5,7,ink);E(c,jx,base-6,4,6,'#c4774c');R(c,jx-2,base-14,4,3,'#c4774c');}
+   if(W>=100)win(X+W*.3,wallTop+wallH*.2,10,10,false);if(role==='inn')lamps();if(role==='kitchen')awning();if(role==='cloth')cloth();break;}
   case 'citadel':{
    R(c,X+6,wallTop,W-12,wallH,k.wall);for(let r=0;r<wallH/8;r++)for(let i=0;i<W/16;i++)R(c,X+6+i*16+(r%2)*8,wallTop+r*8,1,8,mix(k.wall,'#8a6f45',.35));for(let r=1;r<wallH/8;r++)R(c,X+6,wallTop+r*8,W-12,1,mix(k.wall,'#8a6f45',.3));
    R(c,X+6,wallTop,W-12,5,k.trim);for(let i=0;i<(W-12)/6;i++)R(c,X+7+i*6,wallTop+1,3,3,i%2?k.accent:'#f1ede2');
    const dr=Math.min(W*.2,32);E(c,mid,wallTop-2,dr+2,dr*1.05,ink);E(c,mid,wallTop-3,dr,dr,k.roof);for(let i=-2;i<=2;i++){c.strokeStyle=k.roofDark;c.lineWidth=1;c.beginPath();c.moveTo(mid,wallTop-3-dr);c.quadraticCurveTo(mid+i*dr*.45,wallTop-3-dr*.4,mid+i*dr*.42,wallTop-3);c.stroke();}
    E(c,mid-dr*.35,wallTop-dr*.6,dr*.3,dr*.22,'#ffffff55');R(c,mid-1.5,wallTop-dr-14,3,12,k.accent);E(c,mid,wallTop-dr-15,3,3,k.accent);R(c,mid-dr-3,wallTop-5,dr*2+6,4,k.trim);
-   for(const tx of [X+W*.12,X+W*.88]){R(c,tx-6,wallTop-H*.5,12,H*.5+wallH,ink);R(c,tx-4.5,wallTop-H*.5+1,9,H*.5+wallH-1,mix(k.wall,'#e8d7ae',.3));R(c,tx-4.5,wallTop-H*.3,9,4,k.trim);E(c,tx,wallTop-H*.5-1,6,5,k.roof);}
+   // Minarets and side windows belong to a hall; a small hut is a domed kiosk.
+   if(W>=100)for(const tx of [X+W*.12,X+W*.88]){R(c,tx-6,wallTop-H*.5,12,H*.5+wallH,ink);R(c,tx-4.5,wallTop-H*.5+1,9,H*.5+wallH-1,mix(k.wall,'#e8d7ae',.3));R(c,tx-4.5,wallTop-H*.3,9,4,k.trim);E(c,tx,wallTop-H*.5-1,6,5,k.roof);}
    const pw=Math.min(W*.3,44);R(c,mid-pw/2-4,base-wallH*.92,pw+8,wallH*.92,k.trim);for(let i=0;i<(pw+8)/5;i++)R(c,mid-pw/2-3+i*5,base-wallH*.92+1,2.5,2.5,i%2?k.accent:'#f1ede2');POINTED(c,mid-pw/2,base-wallH*.78,pw,wallH*.78,ink);POINTED(c,mid-pw/2+3,base-wallH*.74,pw-6,wallH*.74,'#3e5b66');ARCH(c,mid-8,base-wallH*.42,16,wallH*.42,'#7a4f2f');
-   win(X+W*.24,wallTop+wallH*.3,10,14,false);win(X+W*.76-10,wallTop+wallH*.3,10,14,false);if(role==='inn')lamps();if(role==='kitchen')awning();if(role==='cloth')cloth();break;}
+   if(W>=100){win(X+W*.24,wallTop+wallH*.3,10,14,false);win(X+W*.76-10,wallTop+wallH*.3,10,14,false);}if(role==='inn')lamps();if(role==='kitchen')awning();if(role==='cloth')cloth();break;}
   case 'highland':{
    R(c,X+6,wallTop,W-12,wallH,mix(k.wall,'#7a7a72',.3));for(let r=0;r<wallH/7;r++)for(let i=0;i<(W-12)/11;i++){const sx=X+8+i*11+(r%2)*5,sy=wallTop+2+r*7;E(c,sx+4,sy+3,5,3,mix(k.wall,'#ffffff',(i*7+r*3)%5/14));L(c,sx,sy+6,sx+9,sy+6,'#4e4e48',.8);}
    P(c,[[X-4,wallTop+3],[X+4,wallTop-14],[X+W-4,wallTop-14],[X+W+4,wallTop+3]],ink);P(c,[[X-2,wallTop+1],[X+5,wallTop-12],[X+W-5,wallTop-12],[X+W+2,wallTop+1]],k.roof);R(c,X-2,wallTop,W+4,2,k.roofDark);
