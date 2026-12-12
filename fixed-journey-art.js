@@ -1,3 +1,6 @@
+import {drawAtlasMill} from './fixed-mill-art.js';
+import {drawAtlasGlass} from './fixed-glass-art.js';
+import {drawAtlasPassage} from './fixed-passage-art.js';
 import {drawConnectedAtlasObject} from './fixed-object-art.js';
 import {drawWoodlandSite} from './fixed-nature-art.js';
 import {drawRetouchedSite} from './fixed-retouch.js';
@@ -6,7 +9,7 @@ import {WEST_STUDIES} from './western-world.js';
 import {fixedSource} from './fixed-journey-data.js';
 import {drawPilgrimTile,drawPilgrimSite} from './pilgrimage-art.js';
 import {drawLandscapeSky,skyGeometry,skyPalette} from './landscape-sky.js';
-import {drawJourneyLandmarks,drawArrivalRoof,drawHomewardMill} from './fixed-landmarks.js';
+import {drawJourneyLandmarks,drawHomewardMill} from './fixed-landmarks.js';
 import {drawPanorama,mix} from './fixed-backdrop.js';
 const R=(c,x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};
 const P=(c,p,col)=>{c.fillStyle=col;c.beginPath();p.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.fill();};
@@ -28,18 +31,16 @@ export function journeyMaterial(room){
 export function journeyTile(c,room,x,y){
  const {sx,sy,proxy,tag,z}=journeyMaterial(room),t=room.tileAt(x,y);
  drawPilgrimTile(c,x+sx,y+sy,tag(t),proxy);
- if(t==='d'){
-  const xx=(x+sx)*32,yy=(y+sy)*32;R(c,xx,yy,32,32,z.palette[3]);R(c,xx+5,yy,22,32,'#aa9f89');
-  for(let i=0;i<3;i++)R(c,xx+7,yy+6+i*10,17,1,'#e3d6ae77');R(c,xx,yy,3,32,z.palette[1]);R(c,xx+29,yy,3,32,z.palette[1]);
- }
  const light=FIXED_SKIES[room.sky];if(light?.light){c.save();c.globalAlpha*=light.strength;R(c,(x+sx)*32,(y+sy)*32,32,32,light.light);c.restore();}
  if(t==='s'&&!z.western)for(let j=0;j<4;j++){R(c,(x+sx)*32,(y+sy)*32+j*8,32,2,z.palette[1]);R(c,(x+sx)*32,(y+sy)*32+j*8+2,32,1,z.palette[3]);}
 }
 export function journeySite(c,site,time,retouch=null){
  c.save();c.translate(site.x*32,site.y*32);c.scale(site.scale,site.scale);
  const source={...site,x:0,y:0,w:site.sourceW,h:site.sourceH};
- if(!drawRetouchedSite(c,source,retouch)&&!drawWoodlandSite(c,source)&&!drawConnectedAtlasObject(c,source,time,drawPilgrimSite))drawPilgrimSite(c,source,time,0);c.restore();
- if(site.landmarkGlass)drawArrivalRoof(c,{id:'glass-court',site});
+ if(site.form==='west-windmill')drawAtlasMill(c,source,time);
+ else if(site.form==='west-glass')drawAtlasGlass(c,source);
+ else if(!drawAtlasPassage(c,source)&&!drawRetouchedSite(c,source,retouch)&&!drawWoodlandSite(c,source)&&!drawConnectedAtlasObject(c,source,time,drawPilgrimSite))drawPilgrimSite(c,source,time,0);
+ c.restore();
 }
 // Sky is outside the movement grid. Its source profiles, geology and repeated
 // architecture give the small boards a shared, much larger surrounding world.

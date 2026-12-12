@@ -52,12 +52,41 @@ function cell(c,room,kind,col,x,y){
  R(c,X,Y,32,32,['grass','garden','paving','saltflat','dryrock'].includes(kind)?mix(m,d,.28):m);
  if(kind==='canopy'){R(c,X,Y,32,32,d);}
  else if(kind==='grass'||kind==='garden'){for(let i=0;i<6;i++){const tx=X+3+noise(gx,gy,i)*26,ty=Y+4+noise(gx,gy,i+9)*24;R(c,tx,ty,1,5,d);R(c,tx+2,ty+1,1,4,a);}if(kind==='garden'&&n<.3)for(let i=0;i<4;i++)R(c,X+5+noise(gx,gy,i+3)*22,Y+5+noise(gx,gy,i+5)*22,2,2,['#f1d3dd','#f4ecb0','#ffffff','#c9b8e8'][i]);}
- else if(kind==='fields'){const band=(gy%3);R(c,X,Y,32,32,band===0?m:band===1?d:mix(m,l,.5));for(let i=0;i<4;i++)R(c,X,Y+4+i*8,32,1,band===1?mix(d,'#3f5a33',.4):mix(m,'#8a8a4c',.35));if(band===2&&n<.5)R(c,X,Y+30,32,2,l);}
+ else if(kind==='fields'){
+  // The furrows are continuous but tufts of grain catch light unevenly.
+  const crop=mix(m,d,.42+.28*Math.sin(gy*2));
+  R(c,X,Y,32,32,crop);
+  for(let j=0;j<3;j++){
+   const sy=Y+5+j*10;
+   R(c,X,sy+2,32,2,a+'45');
+   for(let i=0;i<6;i++){
+    const seed=noise(gx,gy,i+6*j),sx=X+2+i*5;
+    E(c,sx,sy+1,2.5,1.6+seed*2,seed<.4?a+'99':d);
+    if(seed>.35)E(c,sx-.6,sy-seed*2,1.8,1.2,seed>.85?'#efe1a8aa':m);
+   }
+  }
+ }
  else if(kind==='sea'){R(c,X,Y,32,32,d);for(let i=0;i<2;i++){const wy=Y+8+i*14+noise(gx,gy,i)*4;R(c,X+4+noise(gx,gy,i+2)*10,wy,12+noise(gx,gy,i+4)*8,1,mix(m,'#ffffff',.35));}}
  else if(kind==='marsh'){R(c,X,Y,32,32,d);if(n<.6)for(let i=0;i<5;i++){const rx=X+6+i*4+noise(gx,gy,i)*3;c.strokeStyle=i%2?l:a;c.lineWidth=1.4;c.beginPath();c.moveTo(rx,Y+26);c.lineTo(rx+(i%2?1:-1),Y+12+noise(gx,gy,i+6)*6);c.stroke();}else R(c,X+7,Y+15,14,1,mix(d,'#ffffff',.3));}
- else if(kind==='scree'||kind==='snowscree'){for(let i=0;i<5;i++){const sx=X+3+noise(gx,gy,i)*24,sy=Y+3+noise(gx,gy,i+7)*24;E(c,sx,sy+1,3+noise(gx,gy,i+3)*3,2,d);E(c,sx,sy,2.6+noise(gx,gy,i+3)*2.6,1.7,l);}if(kind==='snowscree'&&n<.55)E(c,X+16,Y+16,12,7,'#eef1eacc');R(c,X+2,Y+20,10,1,d);}
+ else if(kind==='scree'||kind==='snowscree'){
+  // A broken ledge with a little snow on its upper face.
+  if(n<.24)return;
+  const sx=X+4+noise(gx,gy,5)*9,sy=Y+5+18*noise(gx,gy,9),w=6+12*n;
+  P(c,[[sx-3,sy+3],[sx+4,sy-3],[sx+w-3,sy-5],[sx+w,sy+2],[sx+w-4,sy+5],[sx,sy+6]],d+'aa');
+  P(c,[[sx-3,sy+3],[sx+4,sy-3],[sx+w-3,sy-5],[sx+w-1,sy-2],[sx+5,sy+2]],kind==='snowscree'?l+'de':l+'88');
+  if(n>.42)E(c,sx+1,sy+8,3,1.5,d);
+  if(n<.6)E(c,sx+w-2,sy+7,2.8,1.7,d+'aa');
+ }
  else if(kind==='saltflat'){c.strokeStyle=a+'99';c.lineWidth=1;c.beginPath();c.moveTo(X,Y+8+n*10);c.lineTo(X+12,Y+14);c.lineTo(X+20,Y+6+n*6);c.lineTo(X+32,Y+12);c.moveTo(X+12,Y+14);c.lineTo(X+15,Y+32);c.stroke();}
- else if(kind==='dryrock'){R(c,X,Y+22,32,10,mix(m,d,.4));R(c,X,Y+21,32,1,l);if(n<.4)E(c,X+10+n*12,Y+13,5,3.5,d);}
+ else if(kind==='dryrock'){
+  if(n<.38)return;
+  const top=Y+4+noise(gx,gy,7)*19;
+  c.save();c.translate(X+noise(gx,gy,8)*6,0);c.scale(.45+n*.37,1);c.translate(-X,0);
+  P(c,[[X,top+4],[X+8,top-2],[X+22,top-3],[X+32,top+2],[X+25,top+6],[X+7,top+7]],d+'9c');
+  P(c,[[X,top+4],[X+8,top-2],[X+22,top-3],[X+26,top],[X+11,top+1]],l+'aa');
+  if(n>.67)R(c,X+3,Y+5,9,1,l);
+  c.restore();
+ }
  else if(kind==='paving'){R(c,X,Y,32,32,m);R(c,X,Y,32,1,d);R(c,X,Y+16,32,1,d);R(c,X+(gy%2?8:20),Y,1,16,d);R(c,X+(gy%2?22:6),Y+16,1,16,d);if(n<.12){E(c,X+16,Y+24,9,4,'#40474455');R(c,X+10,Y+4,12,20,l);R(c,X+9,Y+2,14,4,d);}}
 }
 // Canopy crowns overflow their own cells, so they are painted after the
@@ -114,7 +143,20 @@ export function drawPanorama(c,room,w,h,l,time,distant=null,afterMiddle=null){
  if(distant)distant(c,feet,far2);
  band(midBase,kind==='scree'||kind==='snowscree'?34:14,.29,2.1,mid);
  if(kind==='canopy')for(let i=0;i<26;i++){const x=(i+.5)*w/26+Math.sin(i*1.7+bearing)*6*s,y=midBase+(4+Math.sin(i*2.3)*5)*s,r=(9+Math.sin(i*3.1)*3)*s;E(c,x,y,r,r*.85,mix('#3f6b52',haze,.35));E(c,x-2*s,y-2*s,r*.55,r*.45,mix('#6d9a72',haze,.35));}
- if(kind==='fields'||kind==='grass'||kind==='garden')for(let i=0;i<34;i++){const x=(i+.5)*w/34+Math.sin(i*2.9+bearing)*5*s,y=midBase+(12+Math.sin(i*1.9)*4)*s,r=(3.2+Math.sin(i*4.1)*1.2)*s;E(c,x,y,r*1.4,r,mix('#557c56',haze,.42));}
+ if(kind==='fields'||kind==='grass'||kind==='garden'){
+  // Small copses sit in folds of the middle hill, with open valleys
+  // between them. Keep their profile well below the distant landmarks.
+  const shade=mix('#4f775e',haze,.49),light=mix('#8fab76',haze,.5);
+  for(let i=0;i<7;i++){
+   const x=w*(i+.36+.33*Math.sin(i*4.7+bearing))/7,y=midBase+(12+Math.sin(i*2.4+bearing)*8)*s;
+   const size=(6+Math.sin(i*4.3+bearing)*3.7)*s;
+   E(c,x,y+size*.33,3*size,.36*size,shade+'55');
+   for(let j=-2;j<=2;j++){
+    const r=size*(.77+.32*Math.sin(i*7+j*5.1)-.12*Math.abs(j)),tx=x+j*.83*size;
+    E(c,tx,y-r*.48,r*1.24,r,shade);E(c,tx-r*.26,y-r,r*.83,r*.54,light);
+   }
+  }
+ }
  // A homeward landmark on a nearer hill keeps its feet visible above this
  // crest while still settling behind the nearest land.
  if(afterMiddle)afterMiddle(c,midBase,far2);
@@ -206,6 +248,43 @@ function seamRamp(c,d,col,alpha){
 }
 // tints: [{d,natural,road}] — the shared colours towards which each seam's
 // edge strip leans. They depend on the boards, not on the width of a band.
+// Join deck planks in world coordinates so broad crossings have a single
+// grain. Only a side over open water or a drop receives a dark coping.
+function crossing(c,room,x,y,kind,gx,gy,ground){
+ const X=x*32,Y=y*32;
+ if(room.tileAt(x,y)==='d'){
+  R(c,X,Y,32,32,'#b6a88c');
+  for(let i=0;i<4;i++){
+   const sx=X+3+noise(gx,gy,i)*17,sy=Y+3+noise(gx,gy,i+4)*25;
+   R(c,sx,sy,4+noise(gx,gy,i+8)*7,1.3,i%2?'#877b6966':'#ede3c28c');
+  }
+  return;
+ }
+ const stone=kind==='sea',rows=stone?2:3;
+ const base=mix(ground.path,stone?'#a9b3ae':'#b48e67',.56);
+ for(let j=0;j<rows;j++){
+  const row=gy*rows+j,offset=stone?row%2:row%3;
+  const joint=(gx+offset)%(stone?2:3)===0;
+  const sy=Y+Math.floor(j*32/rows),h=Y+Math.floor((j+1)*32/rows)-sy;
+  const tone=noise(Math.floor((gx+offset)/(stone?2:3)),row,4);
+  R(c,X,sy,32,h,mix(base,'#f6e9cc',tone*.26));
+  R(c,X,sy,32,1.3,'#66574788');
+  R(c,X,sy+1.3,32,1,'#fff5de77');
+  if(joint){
+   R(c,X,sy+1,1,h-1,'#5b544879');
+   if(!stone)E(c,X+3.6,sy+5.7,1.1,1.1,'#655c50b0');
+  }
+  const grain=noise(gx,row,11);
+  R(c,X+5+grain*9,sy+3+grain*(h-6),5+noise(gx,row,5)*10,1,grain<.5?'#634c382b':'#fff6dd66');
+ }
+ for(const [dx,dy] of [[0,1],[1,0],[0,-1],[-1,0]]){
+  const nx=x+dx,ny=y+dy;
+  if(nx<0||nx>14||ny<0||ny>14||!['w','d','r',' '].includes(room.tileAt(nx,ny)))continue;
+  const sx=X+(dx>0?29:0),sy=Y+(dy>0?29:0);
+  R(c,sx,sy,dx?3:32,dy?3:32,'#74644f');
+  R(c,sx+(dx<0?1:0),sy+(dy<0?1:0),dx?1.6:32,dy?1.6:32,'#e4cfa5');
+ }
+}
 export function groundLayer(room,light=null,tints=null){
  const key=room.id+(tints?.length?'|'+tints.map(t=>t.d+t.natural+t.road).join(','):'');if(groundCaches.has(key)){const v=groundCaches.get(key);groundCaches.delete(key);groundCaches.set(key,v);return v;}
  if(typeof document==='undefined')return null;
@@ -310,6 +389,10 @@ export function groundLayer(room,light=null,tints=null){
  }
  // Foam: a bright line just off the shore, broken now and then.
  if(anyWater&&any){c.save();c.clip(water);c.setLineDash([22,5,9,6]);c.lineCap='round';c.strokeStyle=kind==='sea'||g.sand?'rgba(255,255,255,.62)':'rgba(235,245,225,.36)';c.lineWidth=kind==='sea'||g.sand?3.2:2.2;c.stroke(region);c.setLineDash([]);c.strokeStyle=kind==='sea'||g.sand?'rgba(255,255,255,.16)':'rgba(235,245,225,.11)';c.lineWidth=kind==='sea'||g.sand?9:7;c.stroke(region);c.restore();}
+ for(let y=0;y<15;y++)for(let x=0;x<15;x++){
+  const t=at(x,y);
+  if(t==='b'||t==='d')crossing(c,room,x,y,kind,gx0+x,gy0+y,g);
+ }
  bushWall(c,room,kind);
  groundCaches.set(key,canvas);while(groundCaches.size>CACHE_LIMIT)groundCaches.delete(groundCaches.keys().next().value);
  return canvas;
@@ -364,11 +447,10 @@ export function drawEdgeLand(c,room,l,ox,oy,weight,open,light=null,tints=null){
   else if(d==='S'){c.translate(X,Y+H);c.scale(s,-s);c.translate(0,-480);}
   else{c.translate(X,Y);c.scale(s,-s);}
   if(sur)c.drawImage(sur,0,0,480,480);if(gnd)c.drawImage(gnd,0,0,480,480);
-  // Stairs, bridges and dry channels have no ground layer of their own:
-  // at the edge they run on as path (or channel bed) instead of a gap.
+  // Stairs alone use the older tile layer and need path beneath the fade.
   for(let j=0;j<15;j++)for(let k=0;k<2;k++){
-   const x=d==='W'?k:d==='E'?14-k:j,y=d==='N'?k:d==='S'?14-k:j,t=room.tileAt(x,y),col=t==='s'||t==='b'?path:t==='d'?'#b6a88c':null;
-   if(col)R(c,x*32,y*32,32,32,col);
+   const x=d==='W'?k:d==='E'?14-k:j,y=d==='N'?k:d==='S'?14-k:j;
+   if(room.tileAt(x,y)==='s')R(c,x*32,y*32,32,32,path);
   }
   c.restore();
   c.globalCompositeOperation='destination-in';

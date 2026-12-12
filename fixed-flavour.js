@@ -40,7 +40,17 @@ export function drawFlavourGround(c,room,time){
  // Now and then a fish rises: one ring, every few seconds, somewhere on the water.
  if(p.water.length){const beat=Math.floor(t/4.5),age=t/4.5-beat;if(age<.5){const [x,y]=p.water[Math.floor(noise(beat,room.col,7)*p.water.length)],r=3+age*26;c.globalAlpha=(1-age*2)*.6;c.strokeStyle='#ffffff';c.lineWidth=1.2;c.beginPath();c.ellipse(x*32+16,y*32+16,r,r*.45,0,0,Math.PI*2);c.stroke();}}
  // Slow cloud shadows drifting across the land.
- if(p.clouds){c.globalAlpha=1;for(let i=0;i<2;i++){const cx=((t*9+i*360+room.col*70)%900)-210,cy=120+i*190+Math.sin(t*.05+i)*20;E(c,cx,cy,120,46,'rgba(30,44,46,.055)');E(c,cx+60,cy+16,80,30,'rgba(30,44,46,.04)');}}
+ if(p.clouds){
+  c.globalAlpha=1;
+  for(let i=0;i<2;i++){
+   const cx=((t*9+i*360+room.col*70)%900)-210,cy=120+i*190+Math.sin(t*.05+i)*20;
+   c.save();c.translate(cx,cy);c.scale(1,.4);
+   const shade=c.createRadialGradient(0,0,12,0,0,148);
+   shade.addColorStop(0,'#1e2c2e18');shade.addColorStop(1,'#1e2c2e00');
+   E(c,0,0,148,148,shade);c.translate(61,32);c.scale(.66,.66);E(c,0,0,148,148,shade);
+   c.restore();
+  }
+ }
  c.restore();
 }
 // Over the people and buildings: creatures, leaves, snow, birds, smoke.
