@@ -1,7 +1,7 @@
 // Authored sightlines in the existing atlas; no discovery flags or route state.
 // Coordinates/bearings are map north-up. A southern valley is drawn on the
 // board's lower edge, never relocated into the northern sky.
-import {drawWesternSite} from './western-art.js';
+import {drawAtlasMill} from './fixed-mill-art.js';
 const R=(c,x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};
 const P=(c,p,col)=>{c.fillStyle=col;c.beginPath();p.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.fill();};
 const L=(c,x,y,X,Y,col,width=1)=>{c.strokeStyle=col;c.lineWidth=width;c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.stroke();};
@@ -68,16 +68,7 @@ export function drawHomewardMill(c,room,w,l,midBase,time){
  const s=l.scale,x=w*.15,y=midBase+4*s;
  c.save();c.translate(x,y);c.scale(s*.25,s*.25);
  P(c,[[-120,100],[-64,30],[0,-4],[70,7],[140,42],[240,100]],'#98aa88');
- drawWesternSite(c,{x:0,y:-4,w:5,h:4,chapter:13,form:'west-windmill'},time);c.restore();
-}
-export function drawArrivalRoof(c,room){
- if(room.id!=='glass-court'||!room.site)return;
- const a=room.site;drawGlassRoof(c,a.x*32,a.y*32+10*a.scale,a.w*32);
- // Pots and recent watering marks use only the open interior/approach, and
- // have no new blocking feet. Their shadows are deliberately small.
- const base=(a.y+a.h)*32;
- for(const x of [a.x*32+55,a.x*32+139]){c.fillStyle='#567f794d';c.beginPath();c.ellipse(x,base+3,17,5,0,0,Math.PI*2);c.fill();R(c,x+17,base+9,3,2,'#8db3a5');}
- for(let i=0;i<4;i++){const x=a.x*32+40+i*43;R(c,x,base-17,13,11,'#9a785b');R(c,x-2,base-19,17,4,'#c6a582');R(c,x+5,base-31,3,12,'#50765a');L(c,x+6,base-26,x,base-30,'#739265',3);}
+ drawAtlasMill(c,{x:0,y:-4,w:5,h:4,chapter:13,form:'west-windmill'},time);c.restore();
 }
 // Valley under the south-east lip of the northern terrace; keep it outside
 // floor cells and under the real rock edge, behind equipment and the hero.
@@ -98,20 +89,44 @@ export function drawJourneyGround(c,room,time,active=false){
  }
  if(room.id==='glass-reflection'){
   // Reflected roof clipped to physical water, never a false traversable lane.
-  c.save();c.beginPath();for(let y=2;y<9;y++)for(let x=0;x<15;x++)if(room.tileAt(x,y)==='w')c.rect(x*32,y*32,32,32);c.clip();c.globalAlpha=.55;c.translate(0,260);c.scale(1,-.55);drawGlassRoof(c,292,0,98);c.restore();
+  c.save();c.beginPath();for(let y=2;y<9;y++)for(let x=0;x<15;x++)if(room.tileAt(x,y)==='w')c.rect(x*32,y*32,32,32);c.clip();c.globalAlpha*=.74;c.translate(0,107);c.scale(1,-.88);drawGlassRoof(c,322,0,60);c.restore();
  }
  if(!WATER_STUDIES.has(room.id))return;
  for(let y=0;y<15;y++)for(let x=0;x<15;x++){
   const t=room.tileAt(x,y);if(t!=='w'&&t!=='d')continue;
   const X=x*32,Y=y*32;
-  // Identical bank height, three old level marks, dark lip, light worn top.
-  for(const side of [-1,1]){const xx=X+(side<0?1:29);R(c,xx,Y,2,32,'#6a786c');R(c,xx+side,Y,1,32,'#d9d5b4');for(let i=0;i<3;i++)R(c,xx-2,Y+7+i*8,5,1,'#e0d8b8');}
-  if(t==='w'){const yy=Y+((time/150+x*3)%25);L(c,X+12,yy,X+16,yy+4,'#ddf0df',1.5);L(c,X+16,yy+4,X+20,yy,'#ddf0df',1.5);}
+  // A single trough even around a bend. Stepping stones sit in the
+  // water. Only exposed banks carry a lip and the old three level marks.
+  for(const side of [-1,1]){
+   const next=room.tileAt(x+side,y);
+   if(next===t||(t==='w'&&next==='k'))continue;
+   const xx=X+(side<0?1:29);
+   R(c,xx,Y,2,32,'#63766ce0');R(c,xx+side,Y,1,32,'#e4dbb8');
+   if((y+x)%3===0)for(let i=0;i<3;i++)R(c,xx-1,Y+8+i*6,4,1.5,'#eee3bf');
+  }
+  if(t==='w'){
+   // Offset drifting glints by channel, fading out before each wraps.
+   const phase=((time/180+x*19+y*13)%32)/32;
+   const xx=X+11+5*Math.sin(x*4+y*12),yy=Y+2+phase*26;
+   c.save();c.globalAlpha*=Math.sin(phase*Math.PI);
+   L(c,xx,yy,xx+5,yy+1.7,'#deefe3',1.5);
+   L(c,xx+5,yy+1.7,xx+12,yy-.5,'#deefe3',1.5);
+   c.restore();
+  }
  }
  // Repeated open, shallow basin motif beside an existing seven-step landing.
  // Only painted on floor so it never claims to block the walking route.
  const p=room.stairs?.find(([x,y])=>room.walkable(x,y))||(room.id==='watershed-wheel'?[7,10]:null);
- if(p){const X=p[0]*32,Y=p[1]*32;R(c,X+2,Y+5,26,19,'#667e75');R(c,X+4,Y+7,22,14,room.dry?'#b4a88c':'#9dc9c1');for(let i=0;i<3;i++)R(c,X+5+i*8,Y+3,4,5,'#e0d5b4');}
+ if(p){
+  const x=p[0]*32,y=p[1]*32;
+  c.save();c.translate(x,y);
+  P(c,[[3,10],[7,6],[25,6],[29,10],[29,21],[25,25],[7,25],[3,21]],'#677d75');
+  P(c,[[3,10],[7,5],[25,5],[29,10],[29,17],[25,21],[7,21],[3,17]],'#dad2ae');
+  P(c,[[6,10],[9,8],[23,8],[26,10],[26,16],[23,18],[9,18],[6,16]],room.dry?'#ab9c80':'#83b9b6');
+  R(c,9,11,12,1.5,room.dry?'#d1c6aa':'#d2efda');
+  for(let i=0;i<3;i++)R(c,7+i*8,5,2,4,'#788776');
+  c.restore();
+ }
  if(room.id==='salt-boats'){for(let y=7;y<13;y++)if(room.walkable(10,y)){R(c,323,y*32,22,32,'#c0b69c');L(c,324,y*32,324,y*32+32,'#8f8b77',2);L(c,344,y*32,344,y*32+32,'#e2dac1',2);}}
  if(room.id==='salt-boats')for(let i=0;i<3;i++){const X=220+i*14;L(c,X,310,X+10,350,'#826e52',5);L(c,X-1,310,X+9,350,'#d5bc8e',2);}
 }

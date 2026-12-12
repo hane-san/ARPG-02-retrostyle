@@ -1,3 +1,4 @@
+import {checkFixedMaterials} from './fixed-materials-browser.mjs';
 import {checkFixedTrails} from './fixed-trails-browser.mjs';
 import {checkFixedPeople} from './fixed-people-browser.mjs';
 import {checkFixedObjectShapes} from './fixed-object-shapes-browser.mjs';
@@ -58,7 +59,7 @@ async function main(){
  page.on('pageerror',e=>errors.push(e.message));
  page.on('response',r=>{if(r.status()>=400)errors.push('HTTP '+r.status()+' '+r.url());});
  page.on('requestfailed',r=>{if(r.failure()?.errorText!=='net::ERR_ABORTED')errors.push('Request '+r.url()+': '+r.failure()?.errorText);});
- if(group==='fixed'){await checkFixedTrails(browser,origin);await checkFixedPeople(browser,origin);await checkFixedObjectShapes(browser,origin);await checkFixedNature(browser,origin);await checkFixedDefault(browser,origin);await checkFixedScreens(browser,origin);await checkFixedGrandJourney(browser,origin);return;}
+ if(group==='fixed'){await checkFixedTrails(browser,origin);await checkFixedPeople(browser,origin);await checkFixedMaterials(browser,origin);await checkFixedObjectShapes(browser,origin);await checkFixedNature(browser,origin);await checkFixedDefault(browser,origin);await checkFixedScreens(browser,origin);await checkFixedGrandJourney(browser,origin);return;}
  if(group==='atlas'){await checkFixedLandmarks(browser,origin);await checkFixedGeography(browser,origin);await checkFixedAtlas(browser,origin);return;}
  if(group==='landscapes'){await checkSkyTrial(browser,origin);await checkWestern(browser,origin);await checkPilgrimage(browser,origin);await checkDeadzoneCamera(browser,origin);await checkImperialStudies(page,origin);return;}
  if(group==='journey'){await checkJourney(page,origin);await checkJourneyTaps(browser,origin);await checkJourneyFlow(browser,origin);await checkJourneyTargets(browser,origin);await checkJourneyMotion(browser,origin);await checkMazeTrial(browser,origin);await checkJourneyFoley(browser,origin);return;}
@@ -124,6 +125,7 @@ async function main(){
  if(group==='all'){
  await checkFixedTrails(browser,origin);
  await checkFixedPeople(browser,origin);
+ await checkFixedMaterials(browser,origin);
  await checkFixedObjectShapes(browser,origin);
  await checkFixedNature(browser,origin);
  await checkFixedDefault(browser,origin);

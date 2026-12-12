@@ -30,6 +30,21 @@ function plan(room){
   clouds:!night};
  cache.set(room,p);return p;
 }
+// Bake the soft edges once. Only the position changes on the terrain layer,
+// whose single scale is shared by the floor, people and the tap targets.
+let cloudShade;
+function shadowSprite(){
+ if(cloudShade)return cloudShade;
+ cloudShade=document.createElement('canvas');
+ cloudShade.width=310;cloudShade.height=120;
+ const g=cloudShade.getContext('2d');
+ g.translate(150,60);g.scale(1,.4);
+ const shade=g.createRadialGradient(0,0,12,0,0,148);
+ shade.addColorStop(0,'#1e2c2e18');shade.addColorStop(1,'#1e2c2e00');
+ E(g,0,0,148,148,shade);
+ g.translate(61,32);g.scale(.66,.66);E(g,0,0,148,148,shade);
+ return cloudShade;
+}
 // Under the people and buildings: grass, water light, cloud shadows.
 export function drawFlavourGround(c,room,time){
  if(!time)return;const p=plan(room),t=time/1000;
@@ -40,7 +55,13 @@ export function drawFlavourGround(c,room,time){
  // Now and then a fish rises: one ring, every few seconds, somewhere on the water.
  if(p.water.length){const beat=Math.floor(t/4.5),age=t/4.5-beat;if(age<.5){const [x,y]=p.water[Math.floor(noise(beat,room.col,7)*p.water.length)],r=3+age*26;c.globalAlpha=(1-age*2)*.6;c.strokeStyle='#ffffff';c.lineWidth=1.2;c.beginPath();c.ellipse(x*32+16,y*32+16,r,r*.45,0,0,Math.PI*2);c.stroke();}}
  // Slow cloud shadows drifting across the land.
- if(p.clouds){c.globalAlpha=1;for(let i=0;i<2;i++){const cx=((t*9+i*360+room.col*70)%900)-210,cy=120+i*190+Math.sin(t*.05+i)*20;E(c,cx,cy,120,46,'rgba(30,44,46,.055)');E(c,cx+60,cy+16,80,30,'rgba(30,44,46,.04)');}}
+ if(p.clouds){
+  c.globalAlpha=1;
+  for(let i=0;i<2;i++){
+   const cx=((t*9+i*360+room.col*70)%900)-210,cy=120+i*190+Math.sin(t*.05+i)*20;
+   c.drawImage(shadowSprite(),cx-150,cy-60);
+  }
+ }
  c.restore();
 }
 // Over the people and buildings: creatures, leaves, snow, birds, smoke.

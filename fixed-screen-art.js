@@ -125,11 +125,11 @@ function terrain(c,room,hero,screen,time,{destination=null,offsetX=0,offsetY=0,g
  drawJourneyGround(c,room,time,guides);
  if(room.house?.landmark){R(c,6*32,5*32,5*32,4,'#e1dcc2');for(let i=0;i<4;i++)R(c,(6+i)*32,5*32+4,2,24,'#b7c5af');}
  if(room.returnStone){const {x,y}=room.returnStone;c.strokeStyle='#f1e6c5';c.lineWidth=3;c.beginPath();c.ellipse((x+.5)*32,(y+.5)*32,20,10,0,0,Math.PI*2);c.stroke();P(c,[[x*32+16,y*32+7],[x*32+22,y*32+16],[x*32+16,y*32+23],[x*32+10,y*32+16]],'#77a7ae');const g=fixedGuideLayout(room,s).stone,a=guides?nearAlpha(hero,x,y,labels,'stone'):0;if(a>.01){c.save();c.globalAlpha*=a;c.font=`600 ${g.font}px system-ui,sans-serif`;c.textAlign='center';c.textBaseline='middle';nameTag(c,g.x,g.y,g.w,g.h);c.fillStyle='#2f5a62';c.fillText('帰りの道標',g.x,g.y+1);c.restore();}}
- const guidePoints=Object.entries(room.seams).flatMap(([d,seam])=>seam.bands.map(([lo,hi])=>{const m=fixedExitMarker(d,room),j=(lo+hi)/2;return {x:d==='N'||d==='S'?j:m.x,y:(d==='E'||d==='W'?j:m.y)+.8};}));
- if(guides)drawExitStones(c,room,l.scale,hero,labels);
  const artTree=d=>room.sourceIndex===1?{...d,kind:'orchard'}:d;
  for(const d of trees.landscapeObjects)if(atlasTreeKind(d.kind))drawAtlasTreeFeet(c,artTree(d));
  drawLandscapeFeet(c,{...trees,landscapeObjects:trees.landscapeObjects.filter(d=>!atlasTreeKind(d.kind))},{left:0,right:14,top:0,bottom:14});
+ // Open the canopy only at the actual marks, including split exits.
+ const guidePoints=guides?exitStones(room,hero,labels):[];
  // Villagers share the contour, so people read clearly against any ground.
  const objects=room.npcs.map(n=>({y:n.y+.5,paint:()=>drawFinished(c,n,{x:n.x*32,y:n.y*32,w:32,h:32},g=>drawRegionalVillager(g,n.x*32,n.y*32,n,cultureOf(room)),time,{shadow:false})}));
  // Buildings and equipment get a shadow, a contour and light (2026-11-14).
@@ -140,7 +140,7 @@ function terrain(c,room,hero,screen,time,{destination=null,offsetX=0,offsetY=0,g
   const role=dwellingRole(site),retouch=site===room.site?sceneryRetouch(room):null;
   if(retouch?.kind==='court'){
    for(const col of retouchedCourtColumns(site))objects.push({y:(col.y+col.h)/32,paint:()=>drawFinished(c,col,col,g=>drawRetouchedCourtColumn(g,col),time,{finish:'stone'})});
-  }else objects.push({y:site.y+site.h,paint:()=>drawFinished(c,site,{x:site.x*32,y:site.y*32,w:site.w*32,h:site.h*32},role?(g,t)=>drawRegionalBuilding(g,{x:site.x*32,y:site.y*32,w:site.w*32,h:site.h*32},culture,role,t,retouch?.building):(g,t)=>journeySite(g,site,t,retouch),time,{finish:retouch?.finish||siteMaterial(site),padding:fixedObjectPadding(site),shadow:fixedObjectNeedsContactShadow(site,{role,retouch})&&(role||retouch?true:siteFeet(site))})});
+  }else objects.push({y:site.y+site.h,paint:()=>drawFinished(c,site,{x:site.x*32,y:site.y*32,w:site.w*32,h:site.h*32},role?(g,t)=>drawRegionalBuilding(g,{x:site.x*32,y:site.y*32,w:site.w*32,h:site.h*32},culture,role,t,retouch?.building):(g,t)=>journeySite(g,site.form==='bowl'?{...site,dry:room.dry}:site,t,retouch),time,{finish:retouch?.finish||siteMaterial(site),padding:fixedObjectPadding(site),shadow:fixedObjectNeedsContactShadow(site,{role,retouch})&&(role||retouch?true:siteFeet(site))})});
  }
 
  // Solid landforms share the contour too; a glint and reeds stay soft.
@@ -149,13 +149,22 @@ function terrain(c,room,hero,screen,time,{destination=null,offsetX=0,offsetY=0,g
   parts.forEach((o,i)=>{const [cx,cy]=f.cells[i];objects.push(solid?{y:o.y,paint:()=>drawFinished(c,keys[i],{x:cx*32,y:cy*32,w:size,h:size},g=>featureObjects(g,room,f,time)[i].paint(),time,{shadow:f.kind==='hut',finish:f.kind==='bush'?'foliage':['boulder','cairn'].includes(f.kind)?'stone':['stump','sign','hut'].includes(f.kind)?'timber':'default'})}:o);});
  }
  if(room.house)objects.push({y:room.house.y+room.house.h,paint:()=>{drawFinished(c,room.house,{x:room.house.x*32,y:room.house.y*32,w:room.house.w*32,h:room.house.h*32},room.house.landmark?g=>drawFixedHouse(g,room.house):(g,t)=>drawRegionalBuilding(g,{x:room.house.x*32,y:room.house.y*32,w:room.house.w*32,h:room.house.h*32},cultureOf(room),'home',t),time,{finish:'timber'});if(!room.house.landmark){c.strokeStyle='#8c9e92';c.lineWidth=1;c.beginPath();c.moveTo(2*32,8*32);c.lineTo(5.5*32,8*32);c.stroke();for(let i=0;i<4;i++)R(c,(2.2+i*.7)*32,8*32,14,19,['#b8c9c3','#dfc9ab','#a7bac0'][i%3]);}}});
- if(hero)objects.push({y:hero.py+.7,paint:()=>{c.save();c.beginPath();c.rect(0,0,480,480);c.clip();c.translate(0,hero.moving&&time!==0?-Math.abs(Math.sin(hero.stride*9))*1.5:0);drawSrpgUnit(c,{x:hero.px,y:hero.py,team:'ally',acted:false,type:'sword'});R(c,hero.px*32+8,hero.py*32+13,15,3,'#b8d9dc');R(c,hero.px*32+7,hero.py*32+16,5,7,'#7dbac5');c.restore();}});
+ let reveal;
+ if(hero)objects.push({y:hero.py+.7,paint:()=>{c.save();c.beginPath();c.rect(0,0,480,480);c.clip();c.translate(0,hero.moving&&time!==0?-Math.abs(Math.sin(hero.stride*9))*1.5:0);drawSrpgUnit(c,{x:hero.px,y:hero.py,team:'ally',acted:false,type:'sword'});R(c,hero.px*32+8,hero.py*32+13,15,3,'#b8d9dc');R(c,hero.px*32+7,hero.py*32+16,5,7,'#7dbac5');c.restore();
+  const ahead=a=>a&&a.y+a.h>hero.py+.7;
+  if(ahead(room.site)||ahead(room.house)||room.props?.some(ahead)||room.features?.some(f=>f.kind==='hut'&&f.cells[0][1]+2>hero.py+.7))reveal=keepTraveller(c,hero);
+ }});
+
  // A crown takes its place in depth by its trunk's foot (2026-12-06): a mill
  // or a house standing in front of a tree is no longer overlapped by leaves,
  // and a person in front of the trunk walks in front of its crown.
- const openings=[...(hero?[{x:hero.px,y:hero.py}]:[]),...room.npcs,...(guides?guidePoints:[])];
- for(const d of trees.landscapeObjects)if(atlasTreeKind(d.kind)&&d.kind!=='rock')objects.push({y:d.y+.95,paint:()=>drawAtlasTreeCanopy(c,artTree(d),openings)});
+ const openings=[...(hero?[{x:hero.px,y:hero.py}]:[]),...room.npcs];
+ for(const d of trees.landscapeObjects)if(atlasTreeKind(d.kind)&&d.kind!=='rock')objects.push({y:d.y+.95,paint:()=>drawAtlasTreeCanopy(c,artTree(d),openings,guidePoints)});
  objects.sort((a,b)=>a.y-b.y);objects.forEach(o=>o.paint());
+ // Show the route through projecting roofs. A traveller at the same spot
+ // still takes precedence over the mark.
+ drawExitStones(c,guidePoints,openings);
+ if(reveal)reveal();
  if(guides){
   // Creatures, leaves, snow, birds, and smoke from chimneys, tents and kitchens.
   const smoke=[],cul=cultureOf(room);
@@ -167,6 +176,26 @@ function terrain(c,room,hero,screen,time,{destination=null,offsetX=0,offsetY=0,g
  if(destination){for(const [col,lw] of [['#4f7a76cc',4],['#fff6d8',2]]){c.strokeStyle=col;c.lineWidth=lw;c.beginPath();c.ellipse((destination.x+.5)*32,(destination.y+.5)*32,11,6.5,0,0,Math.PI*2);c.stroke();}}
  // A small edge gap reads as the continuing road, without a development HUD.
  c.restore();c.restore();
+}
+
+// Preserve a small, feathered patch at the traveller's actual depth. Where
+// a roof or lintel is painted in front, the traveller still shows through.
+// Copy device pixels 1:1, without reading back the full board or redrawing
+// the actor. Each half of a slide retains its original board clip.
+let travellerPatch;
+function keepTraveller(c,hero){
+ const {a,d,e,f}=c.getTransform(),r=Math.ceil(23*a),size=r*2;
+ const x=Math.round(e+(hero.px+.5)*32*a)-r,y=Math.round(f+(hero.py+.48)*32*d)-r;
+ if(x+size<=0||y+size<=0||x>=c.canvas.width||y>=c.canvas.height)return;
+ travellerPatch??=document.createElement('canvas');
+ if(travellerPatch.width!==size)travellerPatch.width=travellerPatch.height=size;
+ const g=travellerPatch.getContext('2d');
+ g.clearRect(0,0,size,size);
+ g.drawImage(c.canvas,x,y,size,size,0,0,size,size);
+ const mask=g.createRadialGradient(r,r,0,r,r,r);
+ mask.addColorStop(0,'#000e');mask.addColorStop(.52,'#000d');mask.addColorStop(1,'#0000');
+ g.globalCompositeOperation='destination-in';g.fillStyle=mask;g.fillRect(0,0,size,size);g.globalCompositeOperation='source-over';
+ return ()=>{c.save();c.resetTransform();c.drawImage(travellerPatch,x,y);c.restore();};
 }
 
 // Low road chevrons belong to the walkable ground and are the only sign of an
@@ -182,20 +211,40 @@ function nameTag(c,x,y,w,h){
  const r=h*.5;c.save();c.shadowColor='#1d2f3240';c.shadowBlur=6;c.shadowOffsetY=1.5;c.beginPath();if(c.roundRect)c.roundRect(x-w/2,y-h/2,w,h,r);else c.rect(x-w/2,y-h/2,w,h);c.fillStyle='#f7f2e2e6';c.fill();c.restore();
 }
 function exitAlpha(room,d,hero,labels){const m=fixedExitMarker(d,room);return nearAlpha(hero,m.x,m.y,labels,d);}
-function drawExitStones(c,room,scale,hero,labels){
- c.save();
+function exitStones(room,hero,labels){
+ const openings=[];
  for(const [d] of Object.entries(room.connections)){
   const m=fixedExitMarker(d,room),a=d==='N'?-Math.PI/2:d==='S'?Math.PI/2:d==='W'?Math.PI:0,lit=exitAlpha(room,d,hero,labels);
-  // A return waystone on the same cell keeps its diamond; the chevrons step
-  // one cell nearer to the edge instead of being painted over it.
-  const near=room.returnStone&&Math.abs(room.returnStone.x-m.x)<1.5&&Math.abs(room.returnStone.y-m.y)<1.5,push=near?.6:0;
   for(const [lo,hi]of room.seams[d].bands){const j=(lo+hi)/2,mark={x:d==='N'||d==='S'?j:m.x,y:d==='E'||d==='W'?j:m.y};
-   c.save();c.translate((mark.x+.5)*32,(mark.y+.5)*32);c.rotate(a);c.translate(push*32,0);c.globalAlpha*=.74+.26*lit;
-   // Drawn 1.2x larger by their points, not by a canvas scale: the board's own scale stays the only one on this layer.
-   const k=1.2,K=pts=>pts.map(([x,y])=>[x*k,y*k]);for(const step of [0,15]){P(c,K([[step-7,-7],[step+3,0],[step-7,7],[step-3,0]]),'#f3ecd6a8');P(c,K([[step-6,-5.5],[step+1.5,0],[step-6,5.5],[step-3,0]]),'#4f7a76d0');}c.restore();
+   // On four southern approaches the inner arrow would open the return
+   // stone or a conversation. Place both on the existing outer exit strip,
+   // 54 board pixels farther out, with the tip still inside the board.
+   const nearby=p=>p&&Math.hypot(p.x-mark.x,p.y-mark.y)<2;
+   const push=nearby(room.returnStone)||room.npcs.some(nearby)?54:0;
+   const x=(mark.x+.5)*32,y=(mark.y+.5)*32,along=push+7,vertical=d==='N'||d==='S';
+   openings.push({x:x+along*Math.cos(a),y:y+along*Math.sin(a),rx:vertical?13:23,ry:vertical?23:13,a,lit});
   }
  }
- c.restore();
+ return openings;
+}
+function drawExitStones(c,points,people){
+ for(const {x,y,a,lit} of points){
+  c.save();c.translate(x,y);c.rotate(a);c.translate(-7,0);
+  for(const step of [0,15]){
+   const dx=step*1.2-7;
+   let opacity=.86+.14*lit;
+   for(const p of people){
+    const d=Math.hypot((p.x+.5)*32-x-dx*Math.cos(a),(p.y+.5)*32-y-dx*Math.sin(a));
+    opacity=Math.min(opacity,Math.max(0,(d-12)/14));
+   }
+   c.save();c.globalAlpha*=opacity;
+   const K=pts=>pts.map(([x,y])=>[(step+x)*1.2,y*1.2]);
+   P(c,K([[-7,-7],[3,0],[-7,7],[-3,0]]),'#fff4d7d9');
+   P(c,K([[-6,-5.5],[1.5,0],[-6,5.5],[-3,0]]),'#4f7a76ed');
+   c.restore();
+  }
+  c.restore();
+ }
 }
 // The camera moves by one walking board, not one browser viewport. The same
 // world-space terrain is visible on both sides, through a stable terrain window.
