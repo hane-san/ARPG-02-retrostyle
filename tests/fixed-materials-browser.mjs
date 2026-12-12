@@ -2,9 +2,23 @@ import assert from 'node:assert/strict';
 
 // Draw into detached canvases. The separate journey tests walk the live game.
 export async function checkFixedMaterials(browser,origin){
- const p=await browser.newPage();
+ const p=await browser.newPage({viewport:{width:320,height:568},hasTouch:true,isMobile:true});
+ // Capture the inner southern chevron in the actual terrain layer. The
+ // return stone used to win this tap even though the outer gate worked.
+ await p.addInitScript(()=>{
+  const proto=CanvasRenderingContext2D.prototype,fill=proto.fill;
+  proto.fill=function(...args){
+   if(this.canvas.id==='fixedTerrainCanvas'&&String(this.fillStyle).startsWith('rgba(79, 122, 118')){
+    const m=this.getTransform();
+    if(m.b>0.1&&Math.abs(m.a)<.01)window.southGuide={x:m.e,y:m.f};
+   }
+   return fill.apply(this,args);
+  };
+ });
  await p.goto(origin);await p.locator('#fixedCanvas').waitFor();
  await p.clock.install();await p.clock.pauseAt(await p.evaluate(()=>Date.now()+100));
+ await p.clock.runFor(600);
+ const south=await p.evaluate(()=>window.southGuide);
  const result=await p.evaluate(async()=>{
   const {makeFixedRooms,fixedLayout}=await import('./fixed-screens.js');
   const {drawFixedRoom}=await import('./fixed-screen-art.js');
@@ -42,6 +56,15 @@ export async function checkFixedMaterials(browser,origin){
   }
   return {people,guides,banks};
  });
+ const canvas=p.locator('#fixedCanvas');
+ assert.ok(south,'painted south guide');
+ await canvas.tap({position:south});
+ const mill=await p.evaluate(async()=>(await import('./fixed-screens.js')).makeFixedRooms().find(r=>r.id==='flour-bags').name);
+ for(let i=0;i<180;i++){
+  await p.clock.runFor(100);
+  if(await p.locator('#zoneName').textContent()===mill)break;
+ }
+ assert.equal(await p.locator('#zoneName').textContent(),mill,'painted arrow reaches the mill');
  await p.close();
  for(const sample of result.people)assert.ok(sample.floor&&sample.pixels>40,'visible traveller '+JSON.stringify(sample));
  for(const guide of result.guides)assert.ok(guide.pixels>4,'visible north guide '+JSON.stringify(guide));

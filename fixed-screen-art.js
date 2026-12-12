@@ -215,11 +215,13 @@ function exitStones(room,hero,labels){
  const openings=[];
  for(const [d] of Object.entries(room.connections)){
   const m=fixedExitMarker(d,room),a=d==='N'?-Math.PI/2:d==='S'?Math.PI/2:d==='W'?Math.PI:0,lit=exitAlpha(room,d,hero,labels);
-  // A return waystone on the same cell keeps its diamond; the chevrons step
-  // one cell nearer to the edge instead of being painted over it.
-  const near=room.returnStone&&Math.abs(room.returnStone.x-m.x)<1.5&&Math.abs(room.returnStone.y-m.y)<1.5,push=near?.6:0;
   for(const [lo,hi]of room.seams[d].bands){const j=(lo+hi)/2,mark={x:d==='N'||d==='S'?j:m.x,y:d==='E'||d==='W'?j:m.y};
-   const x=(mark.x+.5)*32,y=(mark.y+.5)*32,along=push*32+7,vertical=d==='N'||d==='S';
+   // On four southern approaches the inner arrow would open the return
+   // stone or a conversation. Place both on the existing outer exit strip,
+   // 54 board pixels farther out, with the tip still inside the board.
+   const nearby=p=>p&&Math.hypot(p.x-mark.x,p.y-mark.y)<2;
+   const push=nearby(room.returnStone)||room.npcs.some(nearby)?54:0;
+   const x=(mark.x+.5)*32,y=(mark.y+.5)*32,along=push+7,vertical=d==='N'||d==='S';
    openings.push({x:x+along*Math.cos(a),y:y+along*Math.sin(a),rx:vertical?13:23,ry:vertical?23:13,a,lit});
   }
  }
