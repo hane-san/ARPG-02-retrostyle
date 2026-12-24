@@ -297,7 +297,7 @@ function landLayer(room,rooms,screen){
   const g=canvas.getContext('2d');g.setTransform(dpr,0,0,dpr,-x,-y);g.translate(l.x,l.y);g.scale(s,s);g.imageSmoothingEnabled=false;stillLand(g,room,rooms);e={canvas,x,y};
  }
  landLayers.delete(room.id);landLayers.set(room.id,e);
- while(landLayers.size>LAND_LIMIT){const [id,old]=landLayers.entries().next().value;old.canvas.width=old.canvas.height=0;landLayers.delete(id);}
+ while(landLayers.size>(screen.h>=screen.w?4:LAND_LIMIT)){const [id,old]=landLayers.entries().next().value;old.canvas.width=old.canvas.height=0;landLayers.delete(id);}
  return e;
 }
 // Prepare a board in small steps before it is entered, so that its first frame
