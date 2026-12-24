@@ -168,10 +168,10 @@ export function createFixedScreenView({stage,paused,audible,onAmbient,onPlace,on
  canvas.addEventListener('pointermove',e=>{if(contact?.id!==e.pointerId)return;const r=canvas.getBoundingClientRect();contact.nowX=e.clientX-r.left;contact.nowY=e.clientY-r.top;if(Math.hypot(contact.nowX-contact.x,contact.nowY-contact.y)>14)contact.dragged=true;});
  canvas.addEventListener('pointerup',e=>{
   const a=contact,r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;contacts.delete(e.pointerId);
-  const tapped=a&&!multiple&&a.id===e.pointerId&&!a.early&&!a.dragged&&Math.hypot(x-a.x,y-a.y)<=9&&(!a.hold||performance.now()-a.pressed<TAP_MS);
+  const soon=!!a?.next&&!!state.transition&&state.generation+1===a.generation;
+  const tapped=a&&!multiple&&a.id===e.pointerId&&(soon||a.generation===state.generation)&&!a.early&&!a.dragged&&Math.hypot(x-a.x,y-a.y)<=9&&(!a.hold||performance.now()-a.pressed<TAP_MS);
   if(!tapped)letGo();contact=null;if(!contacts.size)multiple=false;if(!tapped)return;
-  if(a.next&&state.transition&&state.generation+1===a.generation)queued=a.next;
-  else if(a.generation===state.generation)a.next?tap(a.next.x,a.next.y):tap(x,y);
+  if(soon)queued=a.next;else if(a.next)tap(a.next.x,a.next.y);else tap(x,y);
  });
  canvas.addEventListener('pointercancel',cancel);canvas.addEventListener('lostpointercapture',e=>{if(contacts.has(e.pointerId))cancel();});canvas.addEventListener('contextmenu',e=>e.preventDefault());
  window.addEventListener('blur',()=>{cancel();held.clear();latched.clear();});document.addEventListener('visibilitychange',()=>{if(document.hidden){cancel();held.clear();latched.clear();}});

@@ -55,6 +55,14 @@ export async function checkFixedWalk(browser,origin){
   await slide();const target=rooms.find(r=>r.id===open.connections[side]),land={x:v.dx?v.dx>0?1:13:gate.x,y:v.dy?v.dy>0?1:13:gate.y},ahead={x:land.x+v.dx*5,y:land.y+v.dy*5};
   await touch('touchStart',screen(ahead));for(let i=0;i<60&&await name()!==target.name;i++)await p.clock.runFor(20);assert.equal(await name(),target.name);await p.clock.runFor(700);const led=await actor();
   assert.ok(Math.hypot(led.x-land.x,led.y-land.y)>.8,'a finger kept down leads on after the arrival: '+JSON.stringify({land,led}));await touch('touchEnd');await rest();
+  // Lifted within a moment of a crossing, the finger leaves nothing walking on.
+  const now=await name(),at=rooms.find(r=>r.name===now),[way,to]=Object.entries(at.connections)[0],door=gatePoint(way,at),w=FIXED_DIRECTIONS[way],near={x:door.x-w.dx*2,y:door.y-w.dy*2};
+  if(at.walkable(near.x,near.y)&&!at.npcs.some(n=>n.x===near.x&&n.y===near.y)){
+   // Led there first: a tap beside an exit would already mean the exit.
+   await touch('touchStart',screen(near));for(let i=0;i<60;i++){await p.clock.runFor(100);const h=await actor();if(Math.hypot(h.x-near.x,h.y-near.y)<.75)break;}await touch('touchEnd');await rest();assert.equal(await name(),at.name);
+   await touch('touchStart',screen({x:door.x+w.dx*.2,y:door.y+w.dy*.2}));for(let i=0;i<80&&await name()===at.name;i++)await p.clock.runFor(20);await touch('touchEnd');
+   const landed=await rest();await p.clock.runFor(1200);assert.deepEqual(await actor(),landed);assert.equal(await name(),rooms.find(r=>r.id===to).name);
+  }
   assert.deepEqual(errors,[]);reports.push({width,height,trail,chain,slanted,side,led});await ctx.close();console.log(`Atlas walking ${width}x${height}: held finger, following, two fingers, cancel, crossings, held key, diagonal and a finger kept down through a slide passed.`);
  }
  writeFileSync('test-results/fixed-walk/report.json',JSON.stringify(reports,null,2));
