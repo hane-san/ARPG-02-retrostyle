@@ -176,7 +176,7 @@ function confineCamera(x=camera.x,y=camera.y,margin=.65){
 }
 // Glide back with the drag easing; a one-frame jump of a whole screen loses the traveller.
 function centerCamera(){
- if(fixedTrial?.active){fixedTrial.canvas.focus({preventScroll:true});return;}
+ if(fixedTrial?.active){fixedTrial.locate();return;}
  // Travel is always guided by the route camera, including from the atlas.
  if(hero.path.length){panTarget=null;return;}
  if(PILGRIMAGE_MODE)pilgrimageFollow.reset();
@@ -985,7 +985,7 @@ window.addEventListener('keydown',e=>{
  if(e.key==='Escape'){closeDialogue();closePanels();journeyView?.close(true);return;}
  if(dialogue){
   if(dialogue.trial&&e.target.closest?.('[data-trial-action]')&&['Enter',' '].includes(e.key))return;
-  if(e.key==='Enter'||e.key===' '){e.preventDefault();dialogueInput();return;}
+  if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat||!fixedTrial?.active)dialogueInput();return;}
   if(JOURNEY_MODE&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d'].includes(e.key))closeDialogue();
   else return;
  }

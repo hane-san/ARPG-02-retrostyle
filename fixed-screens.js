@@ -7,6 +7,7 @@ import {silkPath} from './silk-world.js';
 import {applyFixedAreas} from './fixed-areas.js';
 import {placeFixedFeatures} from './fixed-features.js';
 import {routeJourneyWalk} from './journey-world.js';
+import {steadyPath,easeCorner,facingOf,FACING} from './fixed-walking.js';
 import {segmentDistance} from './landscape-geometry.js';
 
 // An independent comparison area. These cells never replace the pilgrimage.
@@ -141,14 +142,15 @@ export function fixedLayout(width,height){
  const scale=Math.min(.9,(width-24)/(15*32),(height-24)/(18*32));
  return {scale,x:(width-15*32*scale)/2,y:height-18-15*32*scale,width:15*32*scale,height:15*32*scale,skyDepth:height>=width?96:128};
 }
-const traveller=p=>({x:p.x,y:p.y,px:p.x,py:p.y,path:[],arrival:null,moving:false,stride:0,face:'up'});
+const traveller=(p,face='down',stride=0)=>({x:p.x,y:p.y,px:p.x,py:p.y,path:[],arrival:null,moving:false,stride,face,turn:null,lean:{x:0,y:0}});
+const TILE_STRIDE=Math.PI/18;
 export function createFixedJourney({onRoom=()=>{},onStep=()=>{},onTalk=()=>{},onReturn=()=>{},onTransition=()=>{}}={}){
  const rooms=makeFixedRooms();let active=false,room=rooms.find(r=>r.id===FIXED_START.room),hero=traveller(FIXED_START),transition=null,generation=0;
- function finish(){if(!transition)return;room=transition.to;hero=traveller(transition.landing);transition=null;generation++;onRoom(room);}
+ function finish(){if(!transition)return;const {hero:left,landing,direction,to}=transition,d=FIXED_DIRECTIONS[direction];room=to;hero=traveller(landing,facingOf(d.dx,d.dy),left.stride+2*TILE_STRIDE);transition=null;generation++;onRoom(room);}
  function cross(gate,reduced){
   const dir=FIXED_DIRECTIONS[gate.direction],to=rooms.find(r=>r.id===gate.to),p={x:dir.dx?dir.dx>0?1:13:hero.x,y:dir.dy?dir.dy>0?1:13:hero.y};
   if(!to.walkable(p.x,p.y))throw Error('Blocked fixed-screen arrival');
-  hero.path=[];hero.arrival=null;hero.moving=false;generation++;
+  hero.path=[];hero.arrival=null;hero.moving=false;hero.turn=null;hero.lean={x:0,y:0};hero.face=facingOf(dir.dx,dir.dy);generation++;
   transition={from:room,to,hero:{...hero},landing:p,direction:gate.direction,elapsed:0,duration:FIXED_SLIDE_MS};onTransition();
   if(reduced)finish();
  }
@@ -160,11 +162,15 @@ export function createFixedJourney({onRoom=()=>{},onStep=()=>{},onTalk=()=>{},on
   walkTo(target,arrival=null){
    if(!active||transition||!room.walkable(target.x,target.y))return false;
    // Interior taps cannot take a cheaper route through an exit on the way.
-   const bounded={...room,walkable:(x,y)=>room.walkable(x,y)&&(!room.gateAt(x,y)||(x===target.x&&y===target.y))};
+   // Of the shortest routes, walk the one with the fewest turns (2026-12-24).
+   const step=hero.path[0],moving=step&&(step.x!==hero.px||step.y!==hero.py)?[Math.sign(step.x-hero.px),Math.sign(step.y-hero.py)]:null;
+   const bounded={...room,walkable:(x,y)=>room.walkable(x,y)&&(!room.gateAt(x,y)||(x===target.x&&y===target.y)),findPath:(world,from,to)=>steadyPath(world,from,to,{heading:moving,people:room.npcs})};
    const path=routeJourneyWalk(bounded,hero,target);if(!path)return false;
    hero.path=path;hero.arrival=arrival;hero.moving=path.length>0;return true;
   },
   stop(){if(!transition){hero.path=hero.path.slice(0,1);hero.arrival=null;}},
+  // Turning on the spot: a blocked direction is still looked at.
+  look(dx,dy){if(!transition&&!hero.path.length&&(dx||dy))hero.face=facingOf(dx,dy);},
   update(dt,{paused=false,reduced=false}={}){
    if(!active)return;if(paused){hero.moving=false;return;}
    dt=Math.max(0,Math.min(.08,dt));
@@ -172,12 +178,14 @@ export function createFixedJourney({onRoom=()=>{},onStep=()=>{},onTalk=()=>{},on
    let remaining=dt*5.7;
    while(remaining>0&&hero.path.length){
     const step=hero.path[0],dx=step.x-hero.px,dy=step.y-hero.py,d=Math.hypot(dx,dy),travel=Math.min(d,remaining);
-    if(travel){onStep(travel,room.tileAt(step.x,step.y));hero.stride+=travel*Math.PI/18;hero.face=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'down':'up';}
-    if(d<=remaining+.0001){hero.x=hero.px=step.x;hero.y=hero.py=step.y;hero.path.shift();remaining-=d;const g=room.gateAt(step.x,step.y);if(g){cross(g,reduced);return;}}
+    if(travel){onStep(travel,room.tileAt(step.x,step.y));hero.stride+=travel*TILE_STRIDE;hero.face=facingOf(dx,dy);}
+    if(d<=remaining+.0001){hero.x=hero.px=step.x;hero.y=hero.py=step.y;hero.path.shift();remaining-=d;
+     const after=hero.path[0],[ax,ay]=FACING[hero.face];hero.turn=after&&ax*(after.x-step.x)+ay*(after.y-step.y)===0?{x:step.x,y:step.y,ax,ay,bx:after.x-step.x,by:after.y-step.y}:null;
+     const g=room.gateAt(step.x,step.y);if(g){cross(g,reduced);return;}}
     else{hero.px+=dx/d*remaining;hero.py+=dy/d*remaining;remaining=0;}
    }
-   hero.moving=hero.path.length>0;
-   if(!hero.moving&&hero.arrival){const a=hero.arrival;hero.arrival=null;if(a.kind==='return')onReturn();else onTalk(a.name,a.lines);}
+   hero.moving=hero.path.length>0;easeCorner(hero,dt);
+   if(!hero.moving&&hero.arrival){const a=hero.arrival;hero.arrival=null;if(a.at&&(a.at.x!==hero.x||a.at.y!==hero.y))hero.face=facingOf(a.at.x-hero.x,a.at.y-hero.y);if(a.kind==='return')onReturn();else onTalk(a.name,a.lines);}
   }
  };
 }
