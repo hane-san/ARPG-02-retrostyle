@@ -47,6 +47,7 @@ export function cornerOffset(hero){
 }
 // Follow the curve; a route changed at the last moment eases instead of jumping.
 export function easeCorner(hero,dt){
- const goal=cornerOffset(hero),lean=hero.lean||={x:0,y:0},dx=goal.x-lean.x,dy=goal.y-lean.y,d=Math.hypot(dx,dy),reach=FOLLOW*dt;
+ // A led walk already runs straight, so there is no corner to round.
+ const goal=hero.led?{x:0,y:0}:cornerOffset(hero),lean=hero.lean||={x:0,y:0},dx=goal.x-lean.x,dy=goal.y-lean.y,d=Math.hypot(dx,dy),reach=FOLLOW*dt;
  if(d<=reach){lean.x=goal.x;lean.y=goal.y;}else if(d){lean.x+=dx/d*reach;lean.y+=dy/d*reach;}
 }

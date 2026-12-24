@@ -12,11 +12,11 @@ import {drawTraveller} from './fixed-traveller.js';
 import {drawVillager} from './sprite-villager.js';
 import {fixedLayout,fixedExitMarker,fixedGuideLayout} from './fixed-screens.js';
 import {drawFeatureGround,featureObjects,drawPondRim} from './fixed-feature-art.js';
-import {drawFinished} from './fixed-sprite-finish.js';
+import {drawFinished,releaseFinished} from './fixed-sprite-finish.js';
 import {cultureOf,drawRegionalBuilding,drawRegionalVillager,dwellingRole,smokePoints} from './fixed-culture.js';
 import {drawJourneyGround} from './fixed-landmarks.js';
 import {drawFlavourGround,drawFlavourAir} from './fixed-flavour.js';
-import {surroundingsLayer,groundLayer,drawSurroundings,drawPanorama,drawGround,drawCliffFace,groundStyle,drawEdgeLand,nearLandColour} from './fixed-backdrop.js';
+import {drawSurroundings,surroundingsLayer,drawPanorama,drawGround,groundLayer,drawCliffFace,groundStyle,drawEdgeLand,nearLandColour} from './fixed-backdrop.js';
 
 export const FIXED_SOURCE=WEST_STUDIES.find(z=>z.key==='village');
 const P=(c,p,col)=>{c.fillStyle=col;c.beginPath();p.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.fill();};
@@ -59,10 +59,10 @@ function background(c,room,w,h,layout,time){
   g.save();g.globalAlpha*=Math.min(.9,.45+22/(d+30))*Math.min(1,away);g.translate(x,feet);g.scale(size,size);drawFixedHouse(g,{x:-2.5,y:-3,w:5,h:3,landmark:true});g.restore();
  }:null);
 }
-// Everything on a board that never moves: surroundings, cliffs, the fault,
-// ground, roads, stairs, bridges and courtyard floors. Drawn in board pixels.
-function stillLand(c,room,rooms,{left=0,right=14,top=0,bottom=14}={}){
- const {sx,sy,proxy}=materialWorld(room);
+// Everything on a board that never moves: surroundings, cliffs, the fault, floor
+// and road. Drawn in board pixels; boardStill() keeps it as one picture.
+function stillGround(c,room,rooms){
+ const {sx,sy,proxy}=materialWorld(room),left=0,right=14,top=0,bottom=14;
  // The land's own surroundings lie behind the walkable board (2026-11-12).
  drawSurroundings(c,room);
  // Cliff faces remain only where a drop is natural: the fault, the ridges and
@@ -118,13 +118,10 @@ function stillLand(c,room,rooms,{left=0,right=14,top=0,bottom=14}={}){
  // A courtyard is a floor. Its standing columns join the depth-sorted objects.
  if(sceneryRetouch(room)?.kind==='court'){c.save();c.beginPath();for(let y=0;y<15;y++)for(let x=0;x<15;x++)if(room.walkable(x,y))c.rect(x*32,y*32,32,32);c.clip();drawRetouchedCourtGround(c,room.site);c.restore();}
 }
-const artTree=(room,d)=>room.sourceIndex===1?{...d,kind:'orchard'}:d;
-// Everything that stands on a board, except the traveller: each with the depth
-// of its feet and its own painter.
-function standing(c,room,time,openings=[],guidePoints=[]){
- const {trees}=materialWorld(room);
+// People, buildings, equipment and solid landforms with their depth.
+function boardObjects(c,room,time,phase){
  // Villagers share the contour, so people read clearly against any ground.
- const objects=room.npcs.map(n=>({y:n.y+.5,paint:()=>drawFinished(c,n,{x:n.x*32,y:n.y*32,w:32,h:32},g=>drawRegionalVillager(g,n.x*32,n.y*32,n,cultureOf(room)),time,{shadow:false})}));
+ const objects=room.npcs.map(n=>({y:n.y+.5,paint:()=>drawFinished(c,n,{x:n.x*32,y:n.y*32,w:32,h:32},g=>drawRegionalVillager(g,n.x*32,n.y*32,n,cultureOf(room)),time,{phase,shadow:false})}));
  // Buildings and equipment get a shadow, a contour and light (2026-11-14).
  // Dwellings are re-drawn in the board's regional culture (2026-11-14 experiment),
  // keeping each place's role; landmarks keep their own drawings.
@@ -132,47 +129,47 @@ function standing(c,room,time,openings=[],guidePoints=[]){
  for(const site of [room.site,...room.props||[]].filter(Boolean)){
   const role=dwellingRole(site),retouch=site===room.site?sceneryRetouch(room):null;
   if(retouch?.kind==='court'){
-   for(const col of retouchedCourtColumns(site))objects.push({y:(col.y+col.h)/32,paint:()=>drawFinished(c,col,col,g=>drawRetouchedCourtColumn(g,col),time,{finish:'stone'})});
-  }else objects.push({y:site.y+site.h,paint:()=>drawFinished(c,site,{x:site.x*32,y:site.y*32,w:site.w*32,h:site.h*32},role?(g,t)=>drawRegionalBuilding(g,{x:site.x*32,y:site.y*32,w:site.w*32,h:site.h*32},culture,role,t,retouch?.building):(g,t)=>journeySite(g,site.form==='bowl'?{...site,dry:room.dry}:site,t,retouch),time,{finish:retouch?.finish||siteMaterial(site),padding:fixedObjectPadding(site),shadow:fixedObjectNeedsContactShadow(site,{role,retouch})&&(role||retouch?true:siteFeet(site))})});
+   for(const col of retouchedCourtColumns(site))objects.push({y:(col.y+col.h)/32,paint:()=>drawFinished(c,col,col,g=>drawRetouchedCourtColumn(g,col),time,{phase,finish:'stone'})});
+  }else objects.push({y:site.y+site.h,paint:()=>drawFinished(c,site,{x:site.x*32,y:site.y*32,w:site.w*32,h:site.h*32},role?(g,t)=>drawRegionalBuilding(g,{x:site.x*32,y:site.y*32,w:site.w*32,h:site.h*32},culture,role,t,retouch?.building):(g,t)=>journeySite(g,site.form==='bowl'?{...site,dry:room.dry}:site,t,retouch),time,{phase,finish:retouch?.finish||siteMaterial(site),padding:fixedObjectPadding(site),shadow:fixedObjectNeedsContactShadow(site,{role,retouch})&&(role||retouch?true:siteFeet(site))})});
  }
 
  // Solid landforms share the contour too; a glint and reeds stay soft.
  for(const f of room.features||[]){
   const parts=featureObjects(c,room,f,time),solid=['bush','boulder','cairn','stump','sign','hut'].includes(f.kind),keys=featureKeys.get(f)||featureKeys.set(f,f.cells.map(()=>({}))).get(f),size=f.kind==='hut'?64:32;
-  parts.forEach((o,i)=>{const [cx,cy]=f.cells[i];objects.push(solid?{y:o.y,paint:()=>drawFinished(c,keys[i],{x:cx*32,y:cy*32,w:size,h:size},g=>featureObjects(g,room,f,time)[i].paint(),time,{shadow:f.kind==='hut',finish:f.kind==='bush'?'foliage':['boulder','cairn'].includes(f.kind)?'stone':['stump','sign','hut'].includes(f.kind)?'timber':'default'})}:o);});
+  parts.forEach((o,i)=>{const [cx,cy]=f.cells[i];objects.push(solid?{y:o.y,paint:()=>drawFinished(c,keys[i],{x:cx*32,y:cy*32,w:size,h:size},g=>featureObjects(g,room,f,time)[i].paint(),time,{phase,shadow:f.kind==='hut',finish:f.kind==='bush'?'foliage':['boulder','cairn'].includes(f.kind)?'stone':['stump','sign','hut'].includes(f.kind)?'timber':'default'})}:o);});
  }
- if(room.house)objects.push({y:room.house.y+room.house.h,paint:()=>{drawFinished(c,room.house,{x:room.house.x*32,y:room.house.y*32,w:room.house.w*32,h:room.house.h*32},room.house.landmark?g=>drawFixedHouse(g,room.house):(g,t)=>drawRegionalBuilding(g,{x:room.house.x*32,y:room.house.y*32,w:room.house.w*32,h:room.house.h*32},cultureOf(room),'home',t),time,{finish:'timber'});if(!room.house.landmark){c.strokeStyle='#8c9e92';c.lineWidth=1;c.beginPath();c.moveTo(2*32,8*32);c.lineTo(5.5*32,8*32);c.stroke();for(let i=0;i<4;i++)R(c,(2.2+i*.7)*32,8*32,14,19,['#b8c9c3','#dfc9ab','#a7bac0'][i%3]);}}});
- // A crown takes its place in depth by its trunk's foot (2026-12-06): a mill
- // or a house standing in front of a tree is no longer overlapped by leaves,
- // and a person in front of the trunk walks in front of its crown.
- for(const d of trees.landscapeObjects)if(atlasTreeKind(d.kind)&&d.kind!=='rock')objects.push({y:d.y+.95,paint:()=>drawAtlasTreeCanopy(c,artTree(room,d),openings,guidePoints)});
+ if(room.house)objects.push({y:room.house.y+room.house.h,paint:()=>{drawFinished(c,room.house,{x:room.house.x*32,y:room.house.y*32,w:room.house.w*32,h:room.house.h*32},room.house.landmark?g=>drawFixedHouse(g,room.house):(g,t)=>drawRegionalBuilding(g,{x:room.house.x*32,y:room.house.y*32,w:room.house.w*32,h:room.house.h*32},cultureOf(room),'home',t),time,{phase,finish:'timber'});if(!room.house.landmark){c.strokeStyle='#8c9e92';c.lineWidth=1;c.beginPath();c.moveTo(2*32,8*32);c.lineTo(5.5*32,8*32);c.stroke();for(let i=0;i<4;i++)R(c,(2.2+i*.7)*32,8*32,14,19,['#b8c9c3','#dfc9ab','#a7bac0'][i%3]);}}});
  return objects;
 }
-function terrain(c,room,hero,screen,time,{destination=null,offsetX=0,offsetY=0,guides=false,labels=null,rooms=[room],land=null,marks=[]}={}){
- const {w,h}=screen,l=fixedLayout(w,h),{trees}=materialWorld(room),s=l.scale;
- const spanL=Math.min(-64,-l.x/s-32),spanR=Math.max(544,(w-l.x)/s+32),left=Math.max(0,Math.floor((spanL-offsetX/s)/32)),right=Math.min(14,Math.ceil((spanR-offsetX/s)/32)),top=Math.max(0,Math.floor((-128-offsetY/s)/32)),bottom=Math.min(14,Math.ceil((544-offsetY/s)/32));
- if(land)land(c);
+function terrain(c,room,hero,screen,time,{destination=null,offsetX=0,offsetY=0,guides=false,labels=null,rooms=[room],marks=[]}={}){
+ const {w,h}=screen,l=fixedLayout(w,h),{trees}=materialWorld(room),s=l.scale,phase=restPhase(l,screen.dpr||1);
  c.save();c.translate(offsetX,offsetY);
  c.save();c.translate(l.x,l.y);c.scale(s,s);c.imageSmoothingEnabled=false;
- if(!land)stillLand(c,room,rooms,{left,right,top,bottom});
- for(let y=top;y<=bottom;y++)for(let x=left;x<=right;x++)if(room.tileAt(x,y)==='w'||room.tileAt(x,y)==='k'){R(c,x*32+5,y*32+15+Math.sin(time/1600+x)*2,17,1,'#dbe6db88');}
+ for(const [x,y] of waterCells(room))R(c,x*32+5,y*32+15+Math.sin(time/1600+x)*2,17,1,'#dbe6db88');
  for(const f of room.features||[]){drawFeatureGround(c,room,f,time);drawPondRim(c,room,f);}
  // Small ambient life on the board in view (2026-11-14): grass, water light, cloud shadows.
  if(guides)drawFlavourGround(c,room,time);
  drawJourneyGround(c,room,time,guides);
  if(room.house?.landmark){R(c,6*32,5*32,5*32,4,'#e1dcc2');for(let i=0;i<4;i++)R(c,(6+i)*32,5*32+4,2,24,'#b7c5af');}
  if(room.returnStone){const {x,y}=room.returnStone;c.strokeStyle='#f1e6c5';c.lineWidth=3;c.beginPath();c.ellipse((x+.5)*32,(y+.5)*32,20,10,0,0,Math.PI*2);c.stroke();P(c,[[x*32+16,y*32+7],[x*32+22,y*32+16],[x*32+16,y*32+23],[x*32+10,y*32+16]],'#77a7ae');const g=fixedGuideLayout(room,s).stone,a=guides?nearAlpha(hero,x,y,labels,'stone'):0;if(a>.01){c.save();c.globalAlpha*=a;c.font=`600 ${g.font}px system-ui,sans-serif`;c.textAlign='center';c.textBaseline='middle';nameTag(c,g.x,g.y,g.w,g.h);c.fillStyle='#2f5a62';c.fillText('帰りの道標',g.x,g.y+1);c.restore();}}
- for(const d of trees.landscapeObjects)if(atlasTreeKind(d.kind))drawAtlasTreeFeet(c,artTree(room,d));
+ const artTree=d=>room.sourceIndex===1?{...d,kind:'orchard'}:d;
+ for(const d of trees.landscapeObjects)if(atlasTreeKind(d.kind))drawAtlasTreeFeet(c,artTree(d));
  drawLandscapeFeet(c,{...trees,landscapeObjects:trees.landscapeObjects.filter(d=>!atlasTreeKind(d.kind))},{left:0,right:14,top:0,bottom:14});
  // Open the canopy only at the actual marks, including split exits.
  const guidePoints=guides?exitStones(room,hero,labels):[];
- const openings=[...(hero?[{x:hero.px,y:hero.py}]:[]),...room.npcs],objects=standing(c,room,time,openings,guidePoints);
+ const objects=boardObjects(c,room,time,phase);
  let reveal;
+ // The traveller stays solid through a slide: only the land fades in.
  if(hero)objects.push({y:hero.py+.7,paint:()=>{c.save();c.globalAlpha=1;c.beginPath();c.rect(0,0,480,480);c.clip();drawTraveller(c,hero,{still:time===0});c.restore();
   const ahead=a=>a&&a.y+a.h>hero.py+.7;
   if(ahead(room.site)||ahead(room.house)||room.props?.some(ahead)||room.features?.some(f=>f.kind==='hut'&&f.cells[0][1]+2>hero.py+.7))reveal=keepTraveller(c,hero);
  }});
 
+ // A crown takes its place in depth by its trunk's foot (2026-12-06): a mill
+ // or a house standing in front of a tree is no longer overlapped by leaves,
+ // and a person in front of the trunk walks in front of its crown.
+ const openings=[...(hero?[{x:hero.px,y:hero.py}]:[]),...room.npcs];
+ for(const d of trees.landscapeObjects)if(atlasTreeKind(d.kind)&&d.kind!=='rock')objects.push({y:d.y+.95,paint:()=>drawAtlasTreeCanopy(c,artTree(d),openings,guidePoints)});
  objects.sort((a,b)=>a.y-b.y);objects.forEach(o=>o.paint());
  // Show the route through projecting roofs. A traveller at the same spot
  // still takes precedence over the mark.
@@ -209,6 +206,7 @@ function drawMarks(c,marks){
   c.restore();
  }
 }
+
 
 // Preserve a small, feathered patch at the traveller's actual depth. Where
 // a roof or lintel is painted in front, the traveller still shows through.
@@ -278,39 +276,6 @@ function drawExitStones(c,points,people){
   c.restore();
  }
 }
-// The camera moves by one walking board, not one browser viewport. The same
-// world-space terrain is visible on both sides, through a stable terrain window.
-const layers=new WeakMap();
-export function releaseFixedArt(c){const pair=layers.get(c);if(pair)for(const layer of Object.values(pair)){layer.width=layer.height=1;layer.scene=null;}dropLand();}
-// 2026-12-24: while travelling, the parts of a board that never move are kept
-// as one picture per board, at the screen's own resolution and pixel phase,
-// so a walking frame only repaints what lives on it. Same drawing, same place.
-const landLayers=new Map(),LAND_LIMIT=10;
-let landSize='';
-function dropLand(){for(const e of landLayers.values())e.canvas.width=e.canvas.height=0;landLayers.clear();landSize='';}
-function landLayer(room,rooms,screen){
- const dpr=screen.dpr||1,size=[screen.w,screen.h,dpr].join('x');if(size!==landSize){dropLand();landSize=size;}
- let e=landLayers.get(room.id);
- if(!e){
-  const l=fixedLayout(screen.w,screen.h),s=l.scale,x=Math.floor((l.x-32*s)*dpr),y=Math.floor((l.y-32*s)*dpr),canvas=document.createElement('canvas');
-  canvas.width=Math.ceil(544*s*dpr)+2;canvas.height=Math.ceil(592*s*dpr)+2;
-  const g=canvas.getContext('2d');g.setTransform(dpr,0,0,dpr,-x,-y);g.translate(l.x,l.y);g.scale(s,s);g.imageSmoothingEnabled=false;stillLand(g,room,rooms);e={canvas,x,y};
- }
- landLayers.delete(room.id);landLayers.set(room.id,e);
- while(landLayers.size>(screen.h>=screen.w?4:LAND_LIMIT)){const [id,old]=landLayers.entries().next().value;old.canvas.width=old.canvas.height=0;landLayers.delete(id);}
- return e;
-}
-// Prepare a board in small steps before it is entered, so that its first frame
-// does not hold up the slide. Everything lands in the ordinary caches.
-export function* warmFixedRoom(room,rooms,screen){
- if(typeof document==='undefined')return;
- const speck=document.createElement('canvas');speck.width=speck.height=1;const g=speck.getContext('2d'),l=fixedLayout(screen.w,screen.h);
- surroundingsLayer(room);yield;
- groundLayer(room,FIXED_SKIES[room.sky],seamTints(room,rooms));yield;
- landLayer(room,rooms,screen);yield;
- for(const o of standing(g,room,1,[...room.npcs])){o.paint();yield;}
- background(g,{...room,viewpoint:null},screen.w,screen.h,l,1);
-}
 // A northern exit belongs to this board: a short path recedes into its own
 // landscape, without a full-size slice of the next board's steps or buildings.
 // 2026-12-06: drawn as a road seen running away — it narrows towards the
@@ -337,30 +302,81 @@ function drawNorthApproach(c,room,l,ox,oy,weight,rooms){
  if(channels.length<=3)for(const x of channels){const col=room.tileAt(x,0)==='d'?'#b6a88c':'#7fa8ab';strip(x,x,col,mixHex(col,'#2f4f55',.3));}
  c.restore();
 }
+// 2026-12-24: whatever does not change is painted once at the screen's own
+// pixels and then only copied: each board's ground with its fading edges and
+// northern road, the sky behind it, and the closing grade. People, sails,
+// water, creatures and marks are still drawn every frame. The composition is
+// unchanged; walking and sliding cost a fraction of the drawing.
+const layers=new WeakMap(),boards=new Map(),grades=new Map(),waters=new WeakMap();
+const canvasOf=(w,h)=>{const c=document.createElement('canvas');c.width=Math.max(1,w);c.height=Math.max(1,h);return c;};
+// Safari keeps the memory of a dropped canvas until it is made empty.
+const empty=v=>{const image=v.image||v;image.width=image.height=0;},emptyAll=map=>{map.forEach(empty);map.clear();};
+const keep=(map,key,value,limit)=>{const old=map.get(key);if(old&&(old.image||old)!==(value.image||value))empty(old);map.delete(key);map.set(key,value);while(map.size>limit){const [k,v]=map.entries().next().value;empty(v);map.delete(k);}return value;};
+function layerSet(c){
+ let set=layers.get(c);
+ if(!set){set={front:canvasOf(1,1),back:canvasOf(1,1),skies:new Map(),backSign:'',backTime:0};set.front.id='fixedTerrainCanvas';set.back.id='fixedNeighbourCanvas';layers.set(c,set);}
+ return set;
+}
+export function releaseFixedArt(c){const set=layers.get(c);if(set){for(const layer of [set.front,set.back])layer.width=layer.height=1;emptyAll(set.skies);set.backSign='';}emptyAll(boards);emptyAll(grades);releaseFinished();}
+// A board at rest always lies on the same sub-pixel phase.
+const restPhase=(l,dpr)=>({x:l.x*dpr-Math.floor(l.x*dpr),y:l.y*dpr-Math.floor(l.y*dpr)});
+function waterCells(room){let cells=waters.get(room);if(!cells){cells=[];for(let y=0;y<15;y++)for(let x=0;x<15;x++)if(['w','k'].includes(room.tileAt(x,y)))cells.push([x,y]);waters.set(room,cells);}return cells;}
+function boardStill(room,rooms,l,screen){
+ const dpr=screen.dpr||1,{sides,below}=fixedNeighbourVisibility(l,screen),portrait=screen.h>=screen.w,key=[room.id,rooms.length,l.scale,l.x,l.y,dpr,sides,below,portrait].join(':');
+ const known=boards.get(key);if(known)return keep(boards,key,known,portrait?7:14);
+ const s=l.scale,X=Math.floor((l.x-66*s)*dpr),Y=Math.floor((l.y-78*s)*dpr),image=canvasOf(Math.ceil((l.x+l.width+66*s)*dpr)-X,Math.ceil((l.y+l.height+66*s)*dpr)-Y),g=image.getContext('2d');
+ g.setTransform(dpr,0,0,dpr,-X,-Y);
+ // Where no neighbouring board is drawn, the board's own land runs on past its
+ // edges and fades, roads and water included (2026-12-06); a northern road
+ // then recedes into the landscape.
+ drawEdgeLand(g,room,l,0,0,1,{W:!sides,E:!sides,S:!below,N:portrait},FIXED_SKIES[room.sky],seamTints(room,rooms));
+ if(portrait)drawNorthApproach(g,room,l,0,0,1,rooms);
+ g.save();g.beginPath();g.rect(l.x-1e4,l.y-1e4,2e4,1e4+l.height);g.clip();g.translate(l.x,l.y);g.scale(s,s);g.imageSmoothingEnabled=false;stillGround(g,room,rooms);g.restore();
+ return keep(boards,key,{image,X,Y},portrait?7:14);
+}
+// Copy a board's picture by whole pixels. A side it shares with the board
+// passing beside it is cut at the seam: the edge belongs to the boards.
+function placeStill(c,still,l,dpr,ox,oy,shut={}){
+ const {image,X,Y}=still,x0=shut.W?Math.round(l.x*dpr)-X:0,x1=shut.E?Math.round((l.x+l.width)*dpr)-X:image.width,y0=shut.N?Math.round(l.y*dpr)-Y:0,y1=shut.S?Math.round((l.y+l.height)*dpr)-Y:image.height;
+ c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(image,x0,y0,x1-x0,y1-y0,X+Math.round(ox*dpr)+x0,Y+Math.round(oy*dpr)+y0,x1-x0,y1-y0);c.restore();
+}
+// The far world drifts slowly, so its picture is renewed a few times a second
+// (more often where stars twinkle or the far mill turns), and never mid-slide.
+function skyStill(set,room,viewpoint,l,screen,time,{hold=false,moving=false,clock=time}={}){
+ const dpr=screen.dpr||1,near=room.id==='white-flower-road'&&viewpoint?Math.round(Math.min(5.2,viewpoint.py)*5):'',sign=[screen.w,screen.h,dpr,near].join(':');
+ const e=set.skies.get(room.id),span=room.id==='glacier-rest'?1000/15:(FIXED_SKIES[room.sky]?.stars?125:250)*(moving?2:1);
+ if(e&&e.sign===sign&&!time===!e.time&&(hold||!time||Math.abs(clock-e.clock)<span))return keep(set.skies,room.id,e,3).image;
+ const W=Math.round(screen.w*dpr),H=Math.round(screen.h*dpr),image=e?.image.width===W&&e.image.height===H?e.image:canvasOf(W,H),g=image.getContext('2d');
+ g.setTransform(dpr,0,0,dpr,0,0);background(g,{...room,viewpoint},screen.w,screen.h,l,time);drawNightLights(g,room,screen.w,screen.h,l,time);
+ return keep(set.skies,room.id,{image,sign,time,clock},3).image;
+}
+function gradeStill(room,l,w,h){
+ const key=[room.sky||'',l.scale,l.y,w,h].join(':'),known=grades.get(key);if(known)return keep(grades,key,known,6);
+ const image=canvasOf(Math.ceil(w),Math.ceil(h));gradeLand(image.getContext('2d'),room,w,h,l);return keep(grades,key,image,6);
+}
 // Whether side and lower neighbours have room to read as land (two tiles).
 export function fixedNeighbourVisibility(l,screen){const sliver=64*l.scale;return {sides:l.x>=sliver,below:screen.h-(l.y+l.height)>=sliver};}
-// live: {clock}. The travelling view passes its clock and the still parts are
-// reused between frames: the sky and far land drift far too slowly to need
-// repainting at walking rate. Without it every call paints the whole picture.
-const STILL_SCENE=80,SLIDE_SKY=30;
+const TURNING=new Set(['west-windmill','wonder-wheel','se-waterwheel']);
+const turns=r=>[r.site,...r.props||[]].some(s=>s&&TURNING.has(s.form));
+// live.clock is the travelling view's own clock: the kept pictures of the far
+// world age by it. Without it they age by the painted time.
 export function drawFixedRoom(c,room,hero,screen,time,{destination=null,rooms=[room],transition=null,labels=null,live=null,marks=[]}={}){
- const l=fixedLayout(screen.w,screen.h),stride=480*l.scale;
+ const l=fixedLayout(screen.w,screen.h),stride=480*l.scale,dpr=screen.dpr||1,set=layerSet(c),{w,h}=screen,clock=live?live.clock:time;
  const u=transition?Math.min(1,transition.elapsed/transition.duration):0,p=u*u*u*(u*(u*6-15)+10);
  const cx=room.col+(transition?transition.to.col-room.col:0)*p,cy=room.row+(transition?transition.to.row-room.row:0)*p;
- const dpr=screen.dpr||1,sized=layer=>{if(layer.width!==Math.round(screen.w*dpr)||layer.height!==Math.round(screen.h*dpr)){layer.width=Math.round(screen.w*dpr);layer.height=Math.round(screen.h*dpr);}const g=layer.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);return g;};
- let pair=layers.get(c);if(!pair){const front=document.createElement('canvas');front.id='fixedTerrainCanvas';const back=document.createElement('canvas');back.id='fixedNeighbourCanvas';const edge=document.createElement('canvas');edge.id='fixedEdgeCanvas';const scene=document.createElement('canvas');scene.id='fixedSceneCanvas';pair={front,back,edge,scene};layers.set(c,pair);}
- const ground=sized(pair.front);
- // The still land of a board, at whole screen pixels. Two boards of a slide
- // overlap by less than one pixel instead of ever leaving a gap between them.
- const whole=Math.floor(stride*dpr),gone=Math.min(whole,Math.round(p*stride*dpr)),toX=transition?transition.to.col-room.col:0,toY=transition?transition.to.row-room.row:0;
- const landOf=r=>live?g=>{const e=landLayer(r,rooms,screen);g.save();g.setTransform(1,0,0,1,0,0);g.drawImage(e.canvas,e.x+(r.col-room.col)*whole-toX*gone,e.y+(r.row-room.row)*whole-toY*gone);g.restore();}:null;
- // Sky renderers own their cloud alpha. Fade the completed sky, using the
- // terrain buffer before clearing it, so no cloud can bypass the transition.
- const paintSky=g=>{
-  background(g,{...room,col:cx,row:cy,viewpoint:hero},screen.w,screen.h,l,time);
-  drawNightLights(g,{...room,col:cx,row:cy},screen.w,screen.h,l,time);
-  if(transition){background(ground,{...transition.to,col:cx,row:cy,viewpoint:transition.landing},screen.w,screen.h,l,time);drawNightLights(ground,{...transition.to,col:cx,row:cy},screen.w,screen.h,l,time);g.save();g.globalAlpha=p;g.drawImage(pair.front,0,0,screen.w,screen.h);g.restore();}
- };
+ // The whole world moves by whole screen pixels, both boards together.
+ const snap=v=>Math.round(v*dpr)/dpr,shiftX=snap((room.col-cx)*stride),shiftY=snap((room.row-cy)*stride),offset=r=>[shiftX+(r.col-room.col)*stride,shiftY+(r.row-room.row)*stride];
+ const full=image=>c.drawImage(image,0,0,image.width/dpr,image.height/dpr);
+ // One sky dissolves into the next while both lean a little against the walk,
+ // as far things do; each meets its resting picture exactly at its own end.
+ if(!transition)full(skyStill(set,room,hero,l,screen,time,{moving:!!hero?.moving,clock}));
+ else{
+  const lean=24*l.scale,dx=Math.sign(transition.to.col-room.col),sky=(r,view,k)=>{const image=skyStill(set,r,view,l,screen,time,{hold:true,clock});c.drawImage(image,dx*k<0?-lean*Math.abs(k):0,0,image.width/dpr+(dx?lean*Math.abs(k):0),image.height/dpr);};
+  if(p<1)sky(room,hero,-p);
+  if(p>0){c.save();c.globalAlpha=p;sky(transition.to,transition.landing,1-p);c.restore();}
+ }
+ const sized=layer=>{if(layer.width!==Math.round(w*dpr)||layer.height!==Math.round(h*dpr)){layer.width=Math.round(w*dpr);layer.height=Math.round(h*dpr);}const g=layer.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);return g;};
+ const ground=sized(set.front);ground.clearRect(0,0,w,h);
  // 2026-11-13: the walkable board(s) are drawn in front of the neighbours and
  // are never dissolved by the neighbours' fog, so a tall tower, windmill or
  // gate keeps its whole silhouette against the sky. Neighbouring boards fade
@@ -376,69 +392,73 @@ export function drawFixedRoom(c,room,hero,screen,time,{destination=null,rooms=[r
  // land; each still fades in or out at the far end of the slide. 2026-12-24:
  // solid from a quarter of the way, so a road is whole across the edge while
  // the traveller steps over it.
- const solid=w=>{const t=Math.min(1,w*4);return t*t*(3-2*t);};
+ const solid=v=>{const t=Math.min(1,v*4);return t*t*(3-2*t);};
  const behindOnly=r=>!transition?r.id!==room.id:r.id===room.id?p>0:r.id===transition.to.id?p<1:true;
  // A neighbour that would show only as a thin strip beside or below the board
  // reads as a frame, not as land: it is left out, and the land's own
  // surroundings continue there instead (2026-11-13). Wide screens still show
  // the side boards as continuing country.
  const {sides,below}=fixedNeighbourVisibility(l,screen);
- const visible=rooms.filter(r=>{if(screen.h>=screen.w)return false;const dx=r.col-cx,dy=r.row-cy;if(Math.abs(dx)>1.01||Math.abs(dy)>1.01||!behindOnly(r))return false;if(Math.abs(dx)>.5&&!sides)return false;if(dy>.5&&!below)return false;return true;});
- const paintCountry=g=>{
-  // Portrait views show no neighbouring board: there is nothing to fog.
-  if(visible.length){
-   const behind=sized(pair.back);behind.clearRect(0,0,screen.w,screen.h);
+ const visible=h>=w?[]:rooms.filter(r=>{const dx=r.col-cx,dy=r.row-cy;if(Math.abs(dx)>1.01||Math.abs(dy)>1.01||!behindOnly(r))return false;if(Math.abs(dx)>.5&&!sides)return false;if(dy>.5&&!below)return false;return true;});
+ if(visible.length){
+  const sign=[room.id,w,h,dpr].join(':');
+  if(transition||set.backSign!==sign||!time!==!set.backTime||time&&Math.abs(clock-set.backClock)>=(visible.some(turns)?1000/15:250)){
+   const behind=sized(set.back);behind.clearRect(0,0,w,h);
    const veilOf=r=>mixHex('#dce6e1',FIXED_SKIES[r.sky]?.colors?.[3]||'#dce6e1',.45),veil=transition?mixHex(veilOf(room),veilOf(transition.to),p):veilOf(room);
-   const clipL=Math.min(l.x-64*l.scale,0),clipR=Math.max(l.x+l.width+64*l.scale,screen.w);
+   const clipL=Math.min(l.x-64*l.scale,0),clipR=Math.max(l.x+l.width+64*l.scale,w);
    behind.save();behind.beginPath();behind.rect(clipL,l.y-150*l.scale,clipR-clipL,l.height+214*l.scale);behind.clip();
-   for(const r of visible){const ox=(r.col-cx)*stride,oy=(r.row-cy)*stride;
+   for(const r of visible){const [ox,oy]=offset(r);
     behind.save();behind.beginPath();behind.rect(l.x+ox,l.y+oy-150*l.scale,l.width,l.height+150*l.scale);behind.clip();
     const person=transition&&[room.id,transition.to.id].includes(r.id)?transitionTraveller(room,transition,r,p):null;
-    terrain(behind,r,person,screen,time,{offsetX:ox,offsetY:oy,rooms,land:landOf(r)});
+    placeStill(behind,boardStill(r,rooms,l,screen),l,dpr,ox,oy,{W:true,E:true,N:true,S:true});
+    terrain(behind,r,person,screen,time,{offsetX:ox,offsetY:oy,rooms});
     // Neighbouring boards stay visible as continuing land under the sky's own
     // light haze, so the walkable board reads first.
     behind.globalAlpha=.2;behind.fillStyle=veil;behind.fillRect(l.x+ox,l.y+oy-150*l.scale,l.width,l.height+150*l.scale);behind.globalAlpha=1;
     behind.restore();
    }
    behind.restore();
-   behind.save();behind.globalCompositeOperation='destination-in';const fog=behind.createLinearGradient(0,l.y-150*l.scale,0,l.y-36*l.scale);fog.addColorStop(0,'#0000');fog.addColorStop(.55,'#0007');fog.addColorStop(1,'#000');behind.fillStyle=fog;behind.fillRect(0,0,screen.w,screen.h);
+   behind.save();behind.globalCompositeOperation='destination-in';const fog=behind.createLinearGradient(0,l.y-150*l.scale,0,l.y-36*l.scale);fog.addColorStop(0,'#0000');fog.addColorStop(.55,'#0007');fog.addColorStop(1,'#000');behind.fillStyle=fog;behind.fillRect(0,0,w,h);
    // In wide viewports the neighbouring boards end inside the screen: let them
    // dissolve into the distant land instead of stopping on a hard vertical cut.
    const x0=l.x-stride,x1=l.x+l.width+stride,band=72*l.scale;
-   if(x0>-band||x1<screen.w+band){const side=behind.createLinearGradient(x0,0,x1,0),f=band/(x1-x0);side.addColorStop(0,'#0000');side.addColorStop(f,'#000');side.addColorStop(1-f,'#000');side.addColorStop(1,'#0000');behind.fillStyle=side;behind.fillRect(0,0,screen.w,screen.h);}
+   if(x0>-band||x1<w+band){const side=behind.createLinearGradient(x0,0,x1,0),f=band/(x1-x0);side.addColorStop(0,'#0000');side.addColorStop(f,'#000');side.addColorStop(1-f,'#000');side.addColorStop(1,'#0000');behind.fillStyle=side;behind.fillRect(0,0,w,h);}
    behind.restore();
-   g.drawImage(pair.back,0,0,screen.w,screen.h);
+   set.backSign=transition?'':sign;set.backTime=time;set.backClock=clock;
   }
-  // Where no neighbouring board is drawn, the board's own land runs on past its
-  // edges and fades, roads and water included (2026-12-06); a northern road
-  // then recedes into the landscape. Edges the two boards of a slide share are
-  // left to the boards themselves.
-  const portrait=screen.h>=screen.w,edges=sized(pair.edge);edges.clearRect(0,0,screen.w,screen.h);
-  const openSides=r=>{const open={W:!sides,E:!sides,S:!below,N:portrait};if(front.length>1){const o=front.find(([q])=>q!==r)[0],dx=Math.round(o.col-r.col),dy=Math.round(o.row-r.row);if(dx<0)open.W=false;if(dx>0)open.E=false;if(dy<0)open.N=false;if(dy>0)open.S=false;}return open;};
-  for(const [r,weight] of front)drawEdgeLand(edges,r,l,(r.col-cx)*stride,(r.row-cy)*stride,solid(weight),openSides(r),FIXED_SKIES[r.sky],seamTints(r,rooms));
-  g.drawImage(pair.edge,0,0,screen.w,screen.h);
-  if(portrait)for(const [r,weight] of front)if(openSides(r).N)drawNorthApproach(g,r,l,(r.col-cx)*stride,(r.row-cy)*stride,solid(weight),rooms);
- };
- if(live){
-  // Hidden peaks come out step by step on the walk around the upper fault.
-  const view=room.id==='white-flower-road'?Math.round((hero?.py??0)*6):'',key=[room.id,transition?.to.id||'',time===0,view].join('|'),scene=pair.scene,old=scene.scene;
-  const age=old?live.clock-old.at:Infinity;
-  if(!old||old.key!==key||old.size!==Math.round(screen.w*dpr)+'x'+Math.round(screen.h*dpr)||age<0||age>=(transition?SLIDE_SKY:time===0?Infinity:STILL_SCENE)){
-   const g=sized(scene);g.clearRect(0,0,screen.w,screen.h);paintSky(g);if(!transition)paintCountry(g);scene.scene={key,at:live.clock,size:scene.width+'x'+scene.height};
-  }
-  c.drawImage(scene,0,0,screen.w,screen.h);if(transition)paintCountry(c);
- }else{paintSky(c);paintCountry(c);}
- ground.clearRect(0,0,screen.w,screen.h);
- for(const [r,weight] of front){const ox=(r.col-cx)*stride,oy=(r.row-cy)*stride;
+  full(set.back);
+ }
+ for(const [r,weight] of front){const [ox,oy]=offset(r),shut={};
+  // Edges the two boards of a slide share are left to the boards themselves.
+  if(front.length>1){const o=front.find(([q])=>q!==r)[0];if(o.col<r.col)shut.W=true;if(o.col>r.col)shut.E=true;if(o.row<r.row)shut.N=true;if(o.row>r.row)shut.S=true;}
   // The feet and traveller still use board coordinates. Elevated art may
   // extend past its board edge until the actual viewport edge.
-  ground.save();ground.globalAlpha=solid(weight);ground.beginPath();ground.rect(0,-screen.h,screen.w,screen.h+l.y+oy+l.height);ground.clip();
-  const person=transition?transitionTraveller(room,transition,r,p):hero;
-  terrain(ground,r,person,screen,time,{offsetX:ox,offsetY:oy,destination:r===room?destination:null,guides:r.id===room.id,labels,rooms,land:landOf(r),marks:r===room?marks:[]});
+  // One picture carries the whole ground, so it gathers its body sooner than
+  // the single objects on it: no sky shines through the land at the seam.
+  ground.save();ground.globalAlpha=1-(1-solid(weight))**3;placeStill(ground,boardStill(r,rooms,l,screen),l,dpr,ox,oy,shut);ground.globalAlpha=solid(weight);
+  ground.beginPath();ground.rect(0,-h,w,h+l.y+oy+l.height);ground.clip();
+  const person=transition?transitionTraveller(room,transition,r,p):hero,arriving=transition&&r===transition.to;
+  // The arriving board brings its own marks and small life with it, so
+  // nothing appears all at once when the slide ends.
+  terrain(ground,r,person,screen,time,{offsetX:ox,offsetY:oy,destination:r===room?destination:null,guides:true,labels:arriving?{arrival:1,target:null}:labels,rooms,marks:r===room?marks:[]});
   ground.restore();
  }
- c.drawImage(pair.front,0,0,screen.w,screen.h);
- if(transition){gradeLand(c,room,screen.w,screen.h,l,1-p);gradeLand(c,transition.to,screen.w,screen.h,l,p);}else gradeLand(c,room,screen.w,screen.h,l);
+ full(set.front);
+ const grade=(r,a)=>{c.save();c.globalAlpha=a;const image=gradeStill(r,l,w,h);c.drawImage(image,0,0);c.restore();};
+ if(transition){if(p<1)grade(room,1-p);if(p>0)grade(transition.to,p);}else grade(room,1);
+}
+// Prepare a neighbouring board in small steps while the traveller is still on
+// this one, so crossing into it never waits for its first drawing.
+let workbench=null;
+export function* warmFixedRoom(c,room,rooms,screen,landing,time){
+ const l=fixedLayout(screen.w,screen.h),dpr=screen.dpr||1,set=layerSet(c);
+ surroundingsLayer(room);yield;
+ groundLayer(room,FIXED_SKIES[room.sky],seamTints(room,rooms));yield;
+ boardStill(room,rooms,l,screen);yield;
+ workbench??=canvasOf(1,1);const g=workbench.getContext('2d');
+ for(const o of boardObjects(g,room,time,restPhase(l,dpr))){g.setTransform(dpr*l.scale,0,0,dpr*l.scale,l.x*dpr,l.y*dpr);g.imageSmoothingEnabled=false;o.paint();yield;}
+ gradeStill(room,l,screen.w,screen.h);yield;
+ skyStill(set,room,landing,l,screen,time);
 }
 const mixHex=(a,b,t)=>'#'+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-t)+parseInt(b.slice(i,i+2),16)*t).toString(16).padStart(2,'0')).join('');
 
