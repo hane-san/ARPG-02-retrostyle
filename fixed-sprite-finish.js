@@ -17,7 +17,7 @@
 // light. A drawing that moves (a windmill's sails, a turning wheel) renews only
 // the rectangle its moving parts sweep, fifteen times a second. The picture is
 // the same as painting shadow, contour, drawing and light in turn.
-const RES=2,LIMIT=176,TICK=1000/15,DEFAULT_PADDING=Object.freeze({left:96,right:96,top:420,bottom:40});
+const RES=2,LIMIT=176,BUDGET=36e6,TICK=1000/15,DEFAULT_PADDING=Object.freeze({left:96,right:96,top:420,bottom:40});
 // Atlas scenery uses material-coloured, narrower contours. People keep
 // the stronger default finish so they remain clear against leaves and stone.
 const FINISHES=Object.freeze({
@@ -126,6 +126,10 @@ function picture(e,draw,time,k,phase){
  }
  return f;
 }
+// Safari keeps the memory of a dropped canvas until it is made empty.
+let held=0;
+const canvases=f=>f?[f.image,f.patch?.image,...Object.values(f.patch?.layers||{})].filter(v=>v?.getContext):[],bytes=f=>canvases(f).reduce((n,v)=>n+v.width*v.height*4,0);
+function emptyPicture(f){held-=bytes(f);for(const v of canvases(f))v.width=v.height=0;}
 const sameShadow=(a,b)=>a===b||Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((f,i)=>f.x===b[i].x&&f.y===b[i].y&&f.w===b[i].w&&f.h===b[i].h);
 // box: the object's footprint on the board in board pixels {x,y,w,h}.
 // phase: the board's sub-pixel origin at rest, shared by everything on it, so
@@ -140,13 +144,13 @@ export function drawFinished(c,key,box,draw,time,{texture=null,shadow=true,finis
   if(whole){const ox=(box.x-padding.left)*RES,oy=(box.y-padding.top)*RES,x=Math.max(0,Math.floor(whole.x0*RES-ox)),y=Math.max(0,Math.floor(whole.y0*RES-oy));e.trim={x,y,w:Math.max(1,Math.ceil(whole.x1*RES-ox)-x),h:Math.max(1,Math.ceil(whole.y1*RES-oy)-y)};}
  }
  cache.delete(key);cache.set(key,e);
- while(cache.size>LIMIT)cache.delete(cache.keys().next().value);
+ while(cache.size>LIMIT||held>BUDGET&&cache.size>1){const [old,v]=cache.entries().next().value;emptyPicture(v.flat);cache.delete(old);}
  if(!e.trim){contact(c,e);draw(c,time);return;}
  if(k.b||k.c||!(k.a>0&&k.d>0)){paintAll(c,e,draw,time,layers(e,draw,time,e.trim));return;}
  const p=phase||{x:k.e-Math.floor(k.e),y:k.f-Math.floor(k.f)},f=e.flat;
- if(!f||f.a!==k.a||f.d!==k.d||Math.abs(f.px-p.x)>1e-3||Math.abs(f.py-p.y)>1e-3||f.smooth!==k.smooth){e.flat=picture(e,draw,time,k,p);e.time=time;}
+ if(!f||f.a!==k.a||f.d!==k.d||Math.abs(f.px-p.x)>1e-3||Math.abs(f.py-p.y)>1e-3||f.smooth!==k.smooth){emptyPicture(f);e.flat=picture(e,draw,time,k,p);e.time=time;held+=bytes(e.flat);}
  else if(f.patch&&Math.abs(time-e.time)>=TICK){f.patch.turn(time);e.time=time;}
  const {image,X,Y,patch}=e.flat,dx=Math.round(k.e-p.x),dy=Math.round(k.f-p.y);
  c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(image,dx+X,dy+Y);if(patch)c.drawImage(patch.image,dx+patch.x,dy+patch.y);c.restore();
 }
-export const releaseFinished=()=>cache.clear();
+export const releaseFinished=()=>{for(const e of cache.values())emptyPicture(e.flat);cache.clear();};

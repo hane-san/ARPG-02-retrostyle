@@ -143,7 +143,7 @@ if(JOURNEY_MODE){
   const actions=document.createElement('div');actions.id='trialActions';actions.className='trial-actions';actions.hidden=true;actions.setAttribute('role','group');actions.setAttribute('aria-label','試遊の移動');
   for(const [action,id,text] of [['random','trialJump','ランダムに飛ぶ'],['return','trialReturn','船着場に戻る'],['fixed','fixedEnter','画面切替の旅へ']]){const button=document.createElement('button');button.id=id;button.dataset.trialAction=action;button.textContent=text;actions.append(button);}
   $('dialogue').append(actions);
-  const fixedHelp=document.createElement('p');fixedHelp.className='secondary fixed-help';fixedHelp.hidden=true;fixedHelp.textContent=FIXED_DEFAULT?'景色ごとに画面が切り替わる旅です。見えている道をタップし、端へ続く道から隣へ渡れます。音楽は、となり合う数枚の土地をまとめたエリアごとに流れ、同じエリアにいるあいだは途切れません。茂みや岩の陰、飛び石の先、道しるべのそばには小さな発見もあります。中央の分水庭から、西は水路、北は乾いた器、東は石壁、南は畑へ。地図にはつながる道が描かれています。下のボタンか分水庭・旧集落の道標から、つながった一枚の大地を歩く以前の旅へ移れます。':'ここは、景色ごとに画面が切り替わる比較用の枝道です。見えている道をタップし、端へ続く道から隣へ渡れます。中央の分水庭から、西は水路、北は乾いた器、東は石壁、南は畑へ。裂け目では、見える対岸へ上側から回れます。最北の道には広い空が続きます。地図にはつながる道が描かれています。分水庭か旧集落の帰りの道標、または下のボタンから元の場所へ戻れます。元の世界では、いつもの歩き方に戻ります。';
+  const fixedHelp=document.createElement('p');fixedHelp.className='secondary fixed-help';fixedHelp.hidden=true;fixedHelp.textContent=FIXED_DEFAULT?'景色ごとに画面が切り替わる旅です。見えている場所をタップするとそこまで歩き、指を置いたままにすると、離すまでその方へ歩き続けます。端へ続く道からは隣へ渡れます。PCでは矢印キーかWASDで歩き（二つ同時で斜め）、Enterで隣の人に話しかけます。音楽は、となり合う数枚の土地をまとめたエリアごとに流れ、同じエリアにいるあいだは途切れません。茂みや岩の陰、飛び石の先、道しるべのそばには小さな発見もあります。中央の分水庭から、西は水路、北は乾いた器、東は石壁、南は畑へ。地図にはつながる道が描かれています。下のボタンか分水庭・旧集落の道標から、つながった一枚の大地を歩く以前の旅へ移れます。':'ここは、景色ごとに画面が切り替わる比較用の枝道です。見えている道をタップし、端へ続く道から隣へ渡れます。中央の分水庭から、西は水路、北は乾いた器、東は石壁、南は畑へ。裂け目では、見える対岸へ上側から回れます。最北の道には広い空が続きます。地図にはつながる道が描かれています。分水庭か旧集落の帰りの道標、または下のボタンから元の場所へ戻れます。元の世界では、いつもの歩き方に戻ります。';
   const fixedReturn=document.createElement('button');fixedReturn.id='fixedReturn';fixedReturn.className='line-btn';fixedReturn.textContent=FIXED_DEFAULT?'つながった大地を歩く（以前の旅）':'元の場所へ戻る';fixedReturn.hidden=true;fixedReturn.addEventListener('click',returnFromFixed);$('helpPanel').querySelector('.sheet').append(fixedHelp,fixedReturn);
   const fixedHelpEnter=document.createElement('button');fixedHelpEnter.id='fixedHelpEnter';fixedHelpEnter.className='line-btn';fixedHelpEnter.textContent='画面切替の旅へ';fixedHelpEnter.addEventListener('click',enterFixed);$('helpPanel').querySelector('.sheet').append(fixedHelpEnter);
  }
@@ -176,7 +176,7 @@ function confineCamera(x=camera.x,y=camera.y,margin=.65){
 }
 // Glide back with the drag easing; a one-frame jump of a whole screen loses the traveller.
 function centerCamera(){
- if(fixedTrial?.active){fixedTrial.canvas.focus({preventScroll:true});return;}
+ if(fixedTrial?.active){fixedTrial.locate();return;}
  // Travel is always guided by the route camera, including from the atlas.
  if(hero.path.length){panTarget=null;return;}
  if(PILGRIMAGE_MODE)pilgrimageFollow.reset();
@@ -985,7 +985,7 @@ window.addEventListener('keydown',e=>{
  if(e.key==='Escape'){closeDialogue();closePanels();journeyView?.close(true);return;}
  if(dialogue){
   if(dialogue.trial&&e.target.closest?.('[data-trial-action]')&&['Enter',' '].includes(e.key))return;
-  if(e.key==='Enter'||e.key===' '){e.preventDefault();dialogueInput();return;}
+  if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat||!fixedTrial?.active)dialogueInput();return;}
   if(JOURNEY_MODE&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d'].includes(e.key))closeDialogue();
   else return;
  }

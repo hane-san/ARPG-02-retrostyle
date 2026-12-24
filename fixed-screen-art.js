@@ -8,7 +8,7 @@ import {drawWesternTile,drawWesternSite} from './western-art.js';
 import {drawLandscapeSky,skyGeometry} from './landscape-sky.js';
 import {drawLandscapeFeet} from './landscape-objects.js';
 import {drawRegionalGroundDetail} from './regional-detail.js';
-import {drawSrpgUnit} from './sprite-srpg.js';
+import {drawTraveller} from './fixed-traveller.js';
 import {drawVillager} from './sprite-villager.js';
 import {fixedLayout,fixedExitMarker,fixedGuideLayout} from './fixed-screens.js';
 import {drawFeatureGround,featureObjects,drawPondRim} from './fixed-feature-art.js';
@@ -141,7 +141,7 @@ function boardObjects(c,room,time,phase){
  if(room.house)objects.push({y:room.house.y+room.house.h,paint:()=>{drawFinished(c,room.house,{x:room.house.x*32,y:room.house.y*32,w:room.house.w*32,h:room.house.h*32},room.house.landmark?g=>drawFixedHouse(g,room.house):(g,t)=>drawRegionalBuilding(g,{x:room.house.x*32,y:room.house.y*32,w:room.house.w*32,h:room.house.h*32},cultureOf(room),'home',t),time,{phase,finish:'timber'});if(!room.house.landmark){c.strokeStyle='#8c9e92';c.lineWidth=1;c.beginPath();c.moveTo(2*32,8*32);c.lineTo(5.5*32,8*32);c.stroke();for(let i=0;i<4;i++)R(c,(2.2+i*.7)*32,8*32,14,19,['#b8c9c3','#dfc9ab','#a7bac0'][i%3]);}}});
  return objects;
 }
-function terrain(c,room,hero,screen,time,{destination=null,offsetX=0,offsetY=0,guides=false,labels=null,rooms=[room]}={}){
+function terrain(c,room,hero,screen,time,{destination=null,offsetX=0,offsetY=0,guides=false,labels=null,rooms=[room],marks=[]}={}){
  const {w,h}=screen,l=fixedLayout(w,h),{trees}=materialWorld(room),s=l.scale,phase=restPhase(l,screen.dpr||1);
  c.save();c.translate(offsetX,offsetY);
  c.save();c.translate(l.x,l.y);c.scale(s,s);c.imageSmoothingEnabled=false;
@@ -159,7 +159,8 @@ function terrain(c,room,hero,screen,time,{destination=null,offsetX=0,offsetY=0,g
  const guidePoints=guides?exitStones(room,hero,labels):[];
  const objects=boardObjects(c,room,time,phase);
  let reveal;
- if(hero)objects.push({y:hero.py+.7,paint:()=>{c.save();c.beginPath();c.rect(0,0,480,480);c.clip();c.translate(0,hero.moving&&time!==0?-Math.abs(Math.sin(hero.stride*9))*1.5:0);drawSrpgUnit(c,{x:hero.px,y:hero.py,team:'ally',acted:false,type:'sword'});R(c,hero.px*32+8,hero.py*32+13,15,3,'#b8d9dc');R(c,hero.px*32+7,hero.py*32+16,5,7,'#7dbac5');c.restore();
+ // The traveller stays solid through a slide: only the land fades in.
+ if(hero)objects.push({y:hero.py+.7,paint:()=>{c.save();c.globalAlpha=1;c.beginPath();c.rect(0,0,480,480);c.clip();drawTraveller(c,hero,{still:time===0});c.restore();
   const ahead=a=>a&&a.y+a.h>hero.py+.7;
   if(ahead(room.site)||ahead(room.house)||room.props?.some(ahead)||room.features?.some(f=>f.kind==='hut'&&f.cells[0][1]+2>hero.py+.7))reveal=keepTraveller(c,hero);
  }});
@@ -183,9 +184,29 @@ function terrain(c,room,hero,screen,time,{destination=null,offsetX=0,offsetY=0,g
   drawFlavourAir(c,room,time,smoke);
  }
  if(destination){for(const [col,lw] of [['#4f7a76cc',4],['#fff6d8',2]]){c.strokeStyle=col;c.lineWidth=lw;c.beginPath();c.ellipse((destination.x+.5)*32,(destination.y+.5)*32,11,6.5,0,0,Math.PI*2);c.stroke();}}
+ drawMarks(c,marks);
  // A small edge gap reads as the continuing road, without a development HUD.
  c.restore();c.restore();
 }
+
+// Answers to a touch, on the ground itself (2026-12-24): a ring settling where
+// the walk will end, a small cross where nobody can go, and a wide ring around
+// the traveller for "where am I". t runs 0..1; null is Reduced Motion.
+function drawMarks(c,marks){
+ for(const {kind,x,y,t} of marks){
+  const u=t??.35;c.save();
+  const ring=(r,alpha)=>{c.globalAlpha=alpha;for(const [col,w] of [['#4f7a76cc',4],['#fff6d8',2]]){c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.ellipse(x,y,r,r*.59,0,0,Math.PI*2);c.stroke();}};
+  if(kind==='go'){if(t!==null)ring(11+13*(1-u)**2,.9*(1-u));}
+  else if(kind==='here')ring(15+(t===null?5:16*u),t===null?.9:(1-u)**.7);
+  else{
+   // Two short strokes, shaken once from side to side, then gone.
+   const dx=t===null?0:Math.sin(u*Math.PI*5)*3*(1-u),k=5;c.globalAlpha=Math.min(1,(1-u)*2.2);c.lineCap='round';
+   for(const [col,w] of [['#fff6d8',4.6],['#a4604f',2.2]]){c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.moveTo(x+dx-k,y-k*.7);c.lineTo(x+dx+k,y+k*.7);c.moveTo(x+dx+k,y-k*.7);c.lineTo(x+dx-k,y+k*.7);c.stroke();}
+  }
+  c.restore();
+ }
+}
+
 
 // Preserve a small, feathered patch at the traveller's actual depth. Where
 // a roof or lintel is painted in front, the traveller still shows through.
@@ -288,13 +309,15 @@ function drawNorthApproach(c,room,l,ox,oy,weight,rooms){
 // unchanged; walking and sliding cost a fraction of the drawing.
 const layers=new WeakMap(),boards=new Map(),grades=new Map(),waters=new WeakMap();
 const canvasOf=(w,h)=>{const c=document.createElement('canvas');c.width=Math.max(1,w);c.height=Math.max(1,h);return c;};
-const keep=(map,key,value,limit)=>{map.delete(key);map.set(key,value);while(map.size>limit)map.delete(map.keys().next().value);return value;};
+// Safari keeps the memory of a dropped canvas until it is made empty.
+const empty=v=>{const image=v.image||v;image.width=image.height=0;},emptyAll=map=>{map.forEach(empty);map.clear();};
+const keep=(map,key,value,limit)=>{const old=map.get(key);if(old&&(old.image||old)!==(value.image||value))empty(old);map.delete(key);map.set(key,value);while(map.size>limit){const [k,v]=map.entries().next().value;empty(v);map.delete(k);}return value;};
 function layerSet(c){
  let set=layers.get(c);
  if(!set){set={front:canvasOf(1,1),back:canvasOf(1,1),skies:new Map(),backSign:'',backTime:0};set.front.id='fixedTerrainCanvas';set.back.id='fixedNeighbourCanvas';layers.set(c,set);}
  return set;
 }
-export function releaseFixedArt(c){const set=layers.get(c);if(set){for(const layer of [set.front,set.back])layer.width=layer.height=1;set.skies.clear();set.backSign='';}boards.clear();grades.clear();releaseFinished();}
+export function releaseFixedArt(c){const set=layers.get(c);if(set){for(const layer of [set.front,set.back])layer.width=layer.height=1;emptyAll(set.skies);set.backSign='';}emptyAll(boards);emptyAll(grades);releaseFinished();}
 // A board at rest always lies on the same sub-pixel phase.
 const restPhase=(l,dpr)=>({x:l.x*dpr-Math.floor(l.x*dpr),y:l.y*dpr-Math.floor(l.y*dpr)});
 function waterCells(room){let cells=waters.get(room);if(!cells){cells=[];for(let y=0;y<15;y++)for(let x=0;x<15;x++)if(['w','k'].includes(room.tileAt(x,y)))cells.push([x,y]);waters.set(room,cells);}return cells;}
@@ -319,13 +342,13 @@ function placeStill(c,still,l,dpr,ox,oy,shut={}){
 }
 // The far world drifts slowly, so its picture is renewed a few times a second
 // (more often where stars twinkle or the far mill turns), and never mid-slide.
-function skyStill(set,room,viewpoint,l,screen,time,{hold=false,moving=false}={}){
+function skyStill(set,room,viewpoint,l,screen,time,{hold=false,moving=false,clock=time}={}){
  const dpr=screen.dpr||1,near=room.id==='white-flower-road'&&viewpoint?Math.round(Math.min(5.2,viewpoint.py)*5):'',sign=[screen.w,screen.h,dpr,near].join(':');
  const e=set.skies.get(room.id),span=room.id==='glacier-rest'?1000/15:(FIXED_SKIES[room.sky]?.stars?125:250)*(moving?2:1);
- if(e&&e.sign===sign&&!time===!e.time&&(hold||Math.abs(time-e.time)<span))return keep(set.skies,room.id,e,3).image;
+ if(e&&e.sign===sign&&!time===!e.time&&(hold||!time||Math.abs(clock-e.clock)<span))return keep(set.skies,room.id,e,3).image;
  const W=Math.round(screen.w*dpr),H=Math.round(screen.h*dpr),image=e?.image.width===W&&e.image.height===H?e.image:canvasOf(W,H),g=image.getContext('2d');
  g.setTransform(dpr,0,0,dpr,0,0);background(g,{...room,viewpoint},screen.w,screen.h,l,time);drawNightLights(g,room,screen.w,screen.h,l,time);
- return keep(set.skies,room.id,{image,sign,time},3).image;
+ return keep(set.skies,room.id,{image,sign,time,clock},3).image;
 }
 function gradeStill(room,l,w,h){
  const key=[room.sky||'',l.scale,l.y,w,h].join(':'),known=grades.get(key);if(known)return keep(grades,key,known,6);
@@ -335,8 +358,10 @@ function gradeStill(room,l,w,h){
 export function fixedNeighbourVisibility(l,screen){const sliver=64*l.scale;return {sides:l.x>=sliver,below:screen.h-(l.y+l.height)>=sliver};}
 const TURNING=new Set(['west-windmill','wonder-wheel','se-waterwheel']);
 const turns=r=>[r.site,...r.props||[]].some(s=>s&&TURNING.has(s.form));
-export function drawFixedRoom(c,room,hero,screen,time,{destination=null,rooms=[room],transition=null,labels=null}={}){
- const l=fixedLayout(screen.w,screen.h),stride=480*l.scale,dpr=screen.dpr||1,set=layerSet(c),{w,h}=screen;
+// live.clock is the travelling view's own clock: the kept pictures of the far
+// world age by it. Without it they age by the painted time.
+export function drawFixedRoom(c,room,hero,screen,time,{destination=null,rooms=[room],transition=null,labels=null,live=null,marks=[]}={}){
+ const l=fixedLayout(screen.w,screen.h),stride=480*l.scale,dpr=screen.dpr||1,set=layerSet(c),{w,h}=screen,clock=live?live.clock:time;
  const u=transition?Math.min(1,transition.elapsed/transition.duration):0,p=u*u*u*(u*(u*6-15)+10);
  const cx=room.col+(transition?transition.to.col-room.col:0)*p,cy=room.row+(transition?transition.to.row-room.row:0)*p;
  // The whole world moves by whole screen pixels, both boards together.
@@ -344,9 +369,9 @@ export function drawFixedRoom(c,room,hero,screen,time,{destination=null,rooms=[r
  const full=image=>c.drawImage(image,0,0,image.width/dpr,image.height/dpr);
  // One sky dissolves into the next while both lean a little against the walk,
  // as far things do; each meets its resting picture exactly at its own end.
- if(!transition)full(skyStill(set,room,hero,l,screen,time,{moving:!!hero?.moving}));
+ if(!transition)full(skyStill(set,room,hero,l,screen,time,{moving:!!hero?.moving,clock}));
  else{
-  const lean=24*l.scale,dx=Math.sign(transition.to.col-room.col),sky=(r,view,k)=>{const image=skyStill(set,r,view,l,screen,time,{hold:true});c.drawImage(image,dx*k<0?-lean*Math.abs(k):0,0,image.width/dpr+(dx?lean*Math.abs(k):0),image.height/dpr);};
+  const lean=24*l.scale,dx=Math.sign(transition.to.col-room.col),sky=(r,view,k)=>{const image=skyStill(set,r,view,l,screen,time,{hold:true,clock});c.drawImage(image,dx*k<0?-lean*Math.abs(k):0,0,image.width/dpr+(dx?lean*Math.abs(k):0),image.height/dpr);};
   if(p<1)sky(room,hero,-p);
   if(p>0){c.save();c.globalAlpha=p;sky(transition.to,transition.landing,1-p);c.restore();}
  }
@@ -364,8 +389,10 @@ export function drawFixedRoom(c,room,hero,screen,time,{destination=null,rooms=[r
  const front=(transition?[[transition.to,p],[room,1-p]].filter(([,a])=>a>0):[[room,1]]).sort((a,b)=>a[0].row-b[0].row);
  // 2026-12-06: the two boards of a slide stay (nearly) solid while they pass,
  // instead of both turning half transparent and showing the sky through the
- // land; each still fades in or out at the far end of the slide.
- const solid=v=>Math.min(1,(v*2)**2);
+ // land; each still fades in or out at the far end of the slide. 2026-12-24:
+ // solid from a quarter of the way, so a road is whole across the edge while
+ // the traveller steps over it.
+ const solid=v=>{const t=Math.min(1,v*4);return t*t*(3-2*t);};
  const behindOnly=r=>!transition?r.id!==room.id:r.id===room.id?p>0:r.id===transition.to.id?p<1:true;
  // A neighbour that would show only as a thin strip beside or below the board
  // reads as a frame, not as land: it is left out, and the land's own
@@ -375,7 +402,7 @@ export function drawFixedRoom(c,room,hero,screen,time,{destination=null,rooms=[r
  const visible=h>=w?[]:rooms.filter(r=>{const dx=r.col-cx,dy=r.row-cy;if(Math.abs(dx)>1.01||Math.abs(dy)>1.01||!behindOnly(r))return false;if(Math.abs(dx)>.5&&!sides)return false;if(dy>.5&&!below)return false;return true;});
  if(visible.length){
   const sign=[room.id,w,h,dpr].join(':');
-  if(transition||set.backSign!==sign||!time!==!set.backTime||Math.abs(time-set.backTime)>=(visible.some(turns)?1000/15:250)){
+  if(transition||set.backSign!==sign||!time!==!set.backTime||time&&Math.abs(clock-set.backClock)>=(visible.some(turns)?1000/15:250)){
    const behind=sized(set.back);behind.clearRect(0,0,w,h);
    const veilOf=r=>mixHex('#dce6e1',FIXED_SKIES[r.sky]?.colors?.[3]||'#dce6e1',.45),veil=transition?mixHex(veilOf(room),veilOf(transition.to),p):veilOf(room);
    const clipL=Math.min(l.x-64*l.scale,0),clipR=Math.max(l.x+l.width+64*l.scale,w);
@@ -397,7 +424,7 @@ export function drawFixedRoom(c,room,hero,screen,time,{destination=null,rooms=[r
    const x0=l.x-stride,x1=l.x+l.width+stride,band=72*l.scale;
    if(x0>-band||x1<w+band){const side=behind.createLinearGradient(x0,0,x1,0),f=band/(x1-x0);side.addColorStop(0,'#0000');side.addColorStop(f,'#000');side.addColorStop(1-f,'#000');side.addColorStop(1,'#0000');behind.fillStyle=side;behind.fillRect(0,0,w,h);}
    behind.restore();
-   set.backSign=transition?'':sign;set.backTime=time;
+   set.backSign=transition?'':sign;set.backTime=time;set.backClock=clock;
   }
   full(set.back);
  }
@@ -413,7 +440,7 @@ export function drawFixedRoom(c,room,hero,screen,time,{destination=null,rooms=[r
   const person=transition?transitionTraveller(room,transition,r,p):hero,arriving=transition&&r===transition.to;
   // The arriving board brings its own marks and small life with it, so
   // nothing appears all at once when the slide ends.
-  terrain(ground,r,person,screen,time,{offsetX:ox,offsetY:oy,destination:r===room?destination:null,guides:true,labels:arriving?{arrival:1,target:null}:labels,rooms});
+  terrain(ground,r,person,screen,time,{offsetX:ox,offsetY:oy,destination:r===room?destination:null,guides:true,labels:arriving?{arrival:1,target:null}:labels,rooms,marks:r===room?marks:[]});
   ground.restore();
  }
  full(set.front);
@@ -435,7 +462,8 @@ export function* warmFixedRoom(c,room,rooms,screen,landing,time){
 }
 const mixHex=(a,b,t)=>'#'+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-t)+parseInt(b.slice(i,i+2),16)*t).toString(16).padStart(2,'0')).join('');
 
-// Both board clips paint portions of the same traveller at one world position.
+// Both board clips paint portions of the same traveller at one world position,
+// always solid: only the land fades in, never the half already across the edge.
 export function transitionTraveller(from,transition,room,p){
  const a=transition.hero,b=transition.landing,to=transition.to;
  const x=from.col*15+a.px+(to.col*15+b.x-from.col*15-a.px)*p-room.col*15;

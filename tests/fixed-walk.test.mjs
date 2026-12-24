@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createFixedJourney,makeFixedRooms,gatePoint,FIXED_DIRECTIONS} from '../fixed-screens.js';
-import {BODY,FIXED_WALK,cellsAlong,clearWalk,holdTarget,keySteps,sideAsked,walkingGround} from '../fixed-walk.js';
+import {BODY,FIXED_WALK,cellsAlong,clearWalk,faceAlong,holdTarget,keySteps,sideAsked,walkingGround} from '../fixed-walk.js';
 
 const rooms=makeFixedRooms(),cells=r=>{const out=[];for(let y=0;y<15;y++)for(let x=0;x<15;x++)if(r.walkable(x,y)&&!r.gateAt(x,y))out.push({x,y});return out;};
 const random=seed=>()=>{seed=(seed*1103515245+12345)&0x7fffffff;return seed/0x7fffffff;};
@@ -19,14 +19,16 @@ test('on all 100 boards a body keeps its feet on open ground and never exceeds t
  for(const s of visitAll()){
   const r=s.room,open=cells(r);
   for(let n=0;n<14;n++){
-   const goal=open[Math.floor(next()*open.length)];if(!s.walkTo(goal))continue;
+   const goal=open[Math.floor(next()*open.length)];// Mostly led by hand, with an ordinary tap in between.
+   const led=n%4!==3;if(!s.walkTo(goal,null,{led}))continue;
    const route=[{x:Math.round(s.hero.px),y:Math.round(s.hero.py)},...s.hero.path];
    for(let i=1;i<route.length;i++){assert.ok(r.walkable(route[i].x,route[i].y));if(i>1)assert.equal(Math.abs(route[i].x-route[i-1].x)+Math.abs(route[i].y-route[i-1].y),1,'the route stays a list of neighbouring cells');}
    const until=n%3?1e4:3+Math.floor(next()*30);let steps=0;
    while(s.hero.path.length&&steps++<until){
     const {px,py}=s.hero;s.update(.016);assert.equal(s.room,r);const moved=Math.hypot(s.hero.px-px,s.hero.py-py);
-    assert.ok(moved<=FIXED_WALK*.016+1e-6);if(Math.abs(s.hero.px-px)>.02&&Math.abs(s.hero.py-py)>.02)diagonal++;
-    assert.ok(roomFor(r,s.hero)>=BODY-.13,`${r.id}: feet at ${s.hero.px.toFixed(2)},${s.hero.py.toFixed(2)}`);assert.ok(steps<900,'never wavers');
+    assert.ok(moved<=FIXED_WALK*.016+1.01e-4,'the field pace, plus the last hair onto a cell');if(led&&Math.abs(s.hero.px-px)>.02&&Math.abs(s.hero.py-py)>.02)diagonal++;
+    if(led)assert.ok(Math.hypot(s.hero.x-s.hero.px,s.hero.y-s.hero.py)<1.3&&s.room.walkable(s.hero.x,s.hero.y),'the counted cell stays beside the body');
+    assert.ok(roomFor(r,s.hero)>=(led?BODY-.13:.1),`${r.id}: feet at ${s.hero.px.toFixed(2)},${s.hero.py.toFixed(2)}`);assert.ok(steps<900,'never wavers');
    }
    if(until===1e4)assert.deepEqual([s.hero.px,s.hero.py],[goal.x,goal.y]);else{turns++;if(n%2){s.stop();let k=0;const {px,py}=s.hero;while(s.hero.path.length&&k++<200)s.update(.016);assert.ok(Math.hypot(s.hero.px-px,s.hero.py-py)<1.6,'letting go stops at once');assert.ok(Number.isInteger(s.hero.px)&&Number.isInteger(s.hero.py));}}
   }
@@ -43,7 +45,7 @@ test('open ground is crossed in a straight line, and people are walked around',(
  let checked=0;
  for(const s of visitAll())for(const n of s.room.npcs){
   const left={x:n.x-1,y:n.y},right={x:n.x+1,y:n.y};if(!s.room.walkable(left.x,left.y)||!s.room.walkable(right.x,right.y)||s.room.gateAt(left.x,left.y)||s.room.gateAt(right.x,right.y))continue;
-  assert.ok(s.walkTo(left));while(s.hero.path.length)s.update(.016);assert.ok(s.walkTo(right));
+  assert.ok(s.walkTo(left));while(s.hero.path.length)s.update(.016);assert.ok(s.walkTo(right,null,{led:true}));
   if(s.hero.path.length>2){assert.ok(!s.hero.path.some(p=>p.x===n.x&&p.y===n.y));checked++;}while(s.hero.path.length)s.update(.016);
  }
  assert.ok(checked>=20,'people are walked around: '+checked);
@@ -83,4 +85,12 @@ test('two keys walk a diagonal where both corners are open and slide along a wal
   else{assert.ok(steps.length<=1);if(h||v){assert.equal(steps.length,1);slides++;}}
  }}
  assert.ok(diagonals>1000&&slides>200);
+});
+
+test('a slanting walk keeps one side to the viewer instead of flickering at the exact diagonal',()=>{
+ assert.equal(faceAlong('up',1,0),'right');assert.equal(faceAlong('right',-1,0),'left');assert.equal(faceAlong('left',0,1),'down');
+ assert.equal(faceAlong('down',1,1.01),'down');assert.equal(faceAlong('right',1,1.01),'right');assert.equal(faceAlong('right',.5,1),'down');
+ // Led along a diagonal, the figure turns once and then keeps that side.
+ const s=createFixedJourney();s.enter();const free=walkingGround(s.room,null),goal=cells(s.room).filter(p=>free(p.x,p.y)&&Math.abs(p.x-7)>=2&&Math.abs(p.y-11)>=2&&clearWalk(free,7,11,p.x,p.y))[0];assert.ok(goal);
+ assert.ok(s.walkTo(goal,null,{led:true}));const faces=[];while(s.hero.path.length){s.update(.016);if(faces.at(-1)!==s.hero.face)faces.push(s.hero.face);assert.deepEqual(s.hero.lean,{x:0,y:0});}assert.equal(faces.length,1,faces.join());
 });

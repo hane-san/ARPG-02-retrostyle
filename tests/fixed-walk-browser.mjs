@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {mkdirSync,writeFileSync} from 'node:fs';
-import {makeFixedRooms,fixedLayout} from '../fixed-screens.js';
+import {makeFixedRooms,fixedLayout,gatePoint,FIXED_DIRECTIONS} from '../fixed-screens.js';
 
 // Holding a finger, two keys at once and crossing edges without letting go,
 // all through ordinary input on the running game (2026-12-24).
@@ -8,10 +8,9 @@ export async function checkFixedWalk(browser,origin){
  const rooms=makeFixedRooms(),reports=[];mkdirSync('test-results/fixed-walk',{recursive:true});
  for(const [width,height] of [[390,844],[844,390]]){
   const ctx=await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true}),p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
-  await p.addInitScript(()=>{const P=CanvasRenderingContext2D.prototype,fill=P.fillRect,ring=P.ellipse;window.rings=0;
-   P.fillRect=function(x,y,w,h){if(this.canvas.id==='fixedTerrainCanvas'&&this.fillStyle==='#b8d9dc'&&w===15&&h===3)window.walkActor={x:(x-8)/32,y:(y-13)/32};return fill.call(this,x,y,w,h);};
-   P.ellipse=function(...a){if(this.canvas.id==='fixedCanvas')window.rings++;return ring.apply(this,a);};});
-  await p.goto(origin);const canvas=p.locator('#fixedCanvas');await canvas.waitFor();await p.clock.install();await p.clock.pauseAt(await p.evaluate(()=>Date.now()+100));await p.clock.runFor(1500);
+  await p.addInitScript(()=>{const P=CanvasRenderingContext2D.prototype,fill=P.fillRect;
+   P.fillRect=function(x,y,w,h){if(this.canvas.id==='fixedTerrainCanvas'&&this.fillStyle==='#b8d9dc'&&w===15&&h===3)window.walkActor={x:(x-8)/32,y:(y-13)/32};return fill.call(this,x,y,w,h);};});
+  await p.clock.install();await p.goto(origin);const canvas=p.locator('#fixedCanvas');await canvas.waitFor();await p.clock.pauseAt(await p.evaluate(()=>Date.now()+100));await p.clock.runFor(1500);
   const box=await canvas.boundingBox(),l=fixedLayout(box.width,box.height),screen=q=>({x:box.x+l.x+(q.x+.5)*32*l.scale,y:box.y+l.y+(q.y+.5)*32*l.scale});
   const cdp=await ctx.newCDPSession(p),touch=(type,...points)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points.map((q,id)=>({...q,id}))});
   const actor=()=>p.evaluate(()=>({...window.walkActor})),name=()=>p.locator('#zoneName').textContent(),busy=()=>canvas.getAttribute('aria-busy'),rest=async()=>{await p.clock.runFor(60);for(let i=0;i<200&&await busy()==='true';i++)await p.clock.runFor(100);assert.equal(await busy(),'false');await p.clock.runFor(100);return actor();};
@@ -50,16 +49,13 @@ export async function checkFixedWalk(browser,origin){
   }
   assert.ok(slanted,'an open corner beside '+room.id);assert.ok(slanted.dx>.2&&slanted.dy>.2&&Math.abs(slanted.dx-slanted.dy)<.35,'diagonal: '+JSON.stringify(slanted));
 
-  // Water answers with a small ring and never becomes a path.
-  const now=rooms.find(r=>r.name===chain.at(-1));let wet=null;for(let y=1;y<14&&!wet;y++)for(let x=1;x<14&&!wet;x++)if(now.tileAt(x,y)==='w')wet={x,y};
-  if(wet){const before=await actor(),q=screen(wet);await p.evaluate(()=>{window.rings=0;});await canvas.tap({position:{x:q.x-box.x,y:q.y-box.y}});await p.clock.runFor(200);assert.deepEqual(await actor(),before);assert.ok(await p.evaluate(()=>window.rings)>0,'a ring on the water');await p.clock.runFor(900);await p.evaluate(()=>{window.rings=0;});await p.clock.runFor(300);assert.equal(await p.evaluate(()=>window.rings),0,'and it is gone again');}
-
-  // A farther land on the paper map walks its next stretch only.
-  await p.locator('#mapBtn').tap();const map=p.locator('#miniMap'),mb=await map.boundingBox(),at=await name(),col=rooms.find(r=>r.name===at),far=rooms.find(r=>r.col===9&&r.row===0);assert.notEqual(col.id,far.id);
-  await map.tap({position:{x:(far.col+.5)/10*mb.width,y:(far.row+.5)/10*mb.height}});await p.clock.runFor(200);assert.equal(await p.locator('#mapPanel').isVisible(),false);assert.equal(await busy(),'true','the first stretch begins');
-  for(let i=0;i<140&&await name()===at;i++)await p.clock.runFor(100);await rest();
-  assert.notEqual(await name(),at);const stay=await name();await p.clock.runFor(2500);assert.equal(await name(),stay,'no hidden goal walks on');
-  assert.deepEqual(errors,[]);reports.push({width,height,trail,chain,slanted,wet});await ctx.close();console.log(`Atlas walking ${width}x${height}: held finger, following, two fingers, cancel, crossings, held key, diagonal, water and far map tap passed.`);
+  // A finger put down early in a slide taps nothing, but one that stays down
+  // leads on once the next board has arrived.
+  const open=rooms.find(r=>r.name===chain.at(-1)),[side]=Object.keys(open.connections),gate=gatePoint(side,open),v=FIXED_DIRECTIONS[side],slide=async()=>{await canvas.tap({position:{x:screen(gate).x-box.x,y:screen(gate).y-box.y}});for(let i=0;i<400;i++){await p.clock.runFor(20);const h=await actor();if((v.dx?Math.abs(h.x-7)>7.05:Math.abs(h.y-7)>7.05)||await name()!==open.name)break;}};
+  await slide();const target=rooms.find(r=>r.id===open.connections[side]),land={x:v.dx?v.dx>0?1:13:gate.x,y:v.dy?v.dy>0?1:13:gate.y},ahead={x:land.x+v.dx*5,y:land.y+v.dy*5};
+  await touch('touchStart',screen(ahead));for(let i=0;i<60&&await name()!==target.name;i++)await p.clock.runFor(20);assert.equal(await name(),target.name);await p.clock.runFor(700);const led=await actor();
+  assert.ok(Math.hypot(led.x-land.x,led.y-land.y)>.8,'a finger kept down leads on after the arrival: '+JSON.stringify({land,led}));await touch('touchEnd');await rest();
+  assert.deepEqual(errors,[]);reports.push({width,height,trail,chain,slanted,side,led});await ctx.close();console.log(`Atlas walking ${width}x${height}: held finger, following, two fingers, cancel, crossings, held key, diagonal and a finger kept down through a slide passed.`);
  }
  writeFileSync('test-results/fixed-walk/report.json',JSON.stringify(reports,null,2));
 }

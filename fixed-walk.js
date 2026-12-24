@@ -1,6 +1,8 @@
-// How a body moves over one board (2026-12-24). The route itself stays a list
-// of legal, neighbouring cells from the existing pathfinder; only the body's
-// motion over it is made straight, so no water, wall or gate rule changes.
+// How a traveller is led directly (2026-12-24): by a finger kept on the land,
+// or by two direction keys at once. A tap still walks the orderly route of
+// fixed-walking.js. Here too the route stays a list of legal, neighbouring
+// cells; only the body's motion over it is straight, so no water, wall or gate
+// rule changes.
 import {walkSpeed} from './walk-speed.js';
 
 // Half the width of the traveller's feet, in cells. Every line walked keeps
@@ -81,21 +83,33 @@ export function walkingPace(pace,dt,left,settles){
  const next=Math.min(1,Math.max(SOFT_START,pace)+(1-SOFT_START)*dt/SOFT_TIME);
  return {pace:next,speed:FIXED_WALK*(settles&&left<SOFT_STOP?Math.min(next,Math.max(SOFT_START,left/SOFT_STOP)):next)};
 }
+// Which way the figure turns on a slanting line: the longer side, but the side
+// already faced is kept near the exact diagonal, so nobody flickers there.
+export function faceAlong(face,dx,dy){
+ const ahead={right:dx,left:-dx,down:dy,up:-dy},ax=Math.abs(dx),ay=Math.abs(dy);
+ return ahead[face]>0&&ahead[face]>=Math.max(ax,ay)*.8?face:ax>ay?dx>0?'right':'left':dy>0?'down':'up';
+}
 // Advance a body along its route by a distance: straight for the farthest cell
 // in clear sight. A chosen cell is kept until it is reached or a farther one
-// comes into sight, so the body never wavers at a corner. Returns an exit cell
-// once it is reached.
+// comes into sight, so the body never wavers at a corner. The route is redrawn
+// to the cells really passed on the way there, so halting never leads back to
+// a corner that was cut. Returns an exit cell once it is reached.
 export function advanceBody(room,hero,distance,onTravel=()=>{}){
  let left=distance;
  while(left>1e-9&&hero.path.length){
-  const path=hero.path,free=walkingGround(room,path.at(-1),path);let k=Math.max(0,path.indexOf(hero.aim));
-  for(let i=k+1;i<path.length;i++){if(!clearWalk(free,hero.px,hero.py,path[i].x,path[i].y))break;k=i;}
-  const to=hero.aim=path[k],dx=to.x-hero.px,dy=to.y-hero.py,d=Math.hypot(dx,dy),travel=Math.min(d,left);
-  if(travel){onTravel(travel,path[0]);hero.face=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'down':'up';}
+  let path=hero.path,k=Math.max(0,path.indexOf(hero.aim)),line=null;const free=walkingGround(room,path.at(-1),path),here={x:Math.round(hero.px),y:Math.round(hero.py)};
+  for(let i=k+1;i<path.length;i++){
+   if(!clearWalk(free,hero.px,hero.py,path[i].x,path[i].y))break;
+   const cells=cellsAlong(free,here,path[i]);if(cells.some((p,n)=>!free(p.x,p.y)||n<cells.length-1&&gateOf(room,p)))break;k=i;line=cells;
+  }
+  const to=hero.aim=path[k];
+  if(line){line[Math.max(0,line.length-1)]=to;path=hero.path=[...line,...path.slice(k+1)];k=line.length-1;hero.x=here.x;hero.y=here.y;}
+  const dx=to.x-hero.px,dy=to.y-hero.py,d=Math.hypot(dx,dy),travel=Math.min(d,left);
+  if(travel){onTravel(travel,path[0]);hero.face=faceAlong(hero.face,dx,dy);}
   if(d<=left+1e-4){hero.x=hero.px=to.x;hero.y=hero.py=to.y;path.splice(0,k+1);left-=d;if(room.gateAt(to.x,to.y))return to;continue;}
   hero.px+=dx/d*left;hero.py+=dy/d*left;left=0;
   // Cells the body has come alongside are behind it now.
-  while(path.length>1&&path[0]!==to){const [a,b]=path;if((hero.px-a.x)*(b.x-a.x)+(hero.py-a.y)*(b.y-a.y)<-1e-6||Math.hypot(hero.px-a.x,hero.py-a.y)>.76)break;hero.x=a.x;hero.y=a.y;path.shift();}
+  while(path.length>1&&path[0]!==to&&(path[0].x-hero.px)*dx+(path[0].y-hero.py)*dy<=1e-6){hero.x=path[0].x;hero.y=path[0].y;path.shift();}
  }
  return null;
 }
