@@ -8,6 +8,7 @@ import {createAmbienceDirector} from './journey-ambience.js';
 import {createAreaPlaylists,areaPieceSeconds} from './fixed-areas.js';
 import {buildTrack} from './music.js';
 import {featureAt} from './fixed-features.js';
+import {keySteps,sideAsked} from './fixed-walk.js';
 
 // Own canvas and room-local state: the original world stays intact and paused.
 export function createFixedScreenView({stage,paused,audible,onAmbient,onPlace,onTalk,onReturn,onStep,onRead,onCue,onPrepare=()=>{},onRotate=()=>{},listening=()=>false}){
@@ -15,15 +16,40 @@ export function createFixedScreenView({stage,paused,audible,onAmbient,onPlace,on
  const c=canvas.getContext('2d',{alpha:false});let screen={w:1,h:1,dpr:1},last=null,paintAt=-Infinity,enteredAt=-Infinity,contact=null,multiple=false,lastCue=null,lastQuiet=false;
  const contacts=new Set(),held=new Set(),latched=new Set(),cancelled=new Set();
  const dirs={ArrowUp:[0,-1],ArrowRight:[1,0],ArrowDown:[0,1],ArrowLeft:[-1,0],w:[0,-1],d:[1,0],s:[0,1],a:[-1,0]};
- // The most recently pressed, still-held direction queues its next tile just
- // before the current one is reached, so walking stays continuous.
+ // The held keys as one heading: the newest key of each axis counts, so two
+ // keys walk a diagonal and opposite keys simply turn round.
+ function heading(){let x=0,y=0,first=null;for(const k of held){const d=dirs[k];if(!d||latched.has(k))continue;if(d[0]){x=d[0];first='x';}else{y=d[1];first='y';}}return first&&{x,y,first};}
+ // A held heading queues its next cell just before the current one is reached,
+ // so walking stays continuous.
  function steer(){
-  if(state.transition||paused()||state.hero.arrival)return;const key=[...held].reverse().find(k=>dirs[k]&&!latched.has(k));if(!key)return;
-  const hero=state.hero,base=hero.path.length?hero.path[0]:hero,d=dirs[key];if(hero.path.length>1)return;
+  if(state.transition||paused()||state.hero.arrival)return;const way=heading();if(!way)return;
+  const hero=state.hero,base=hero.path.length?hero.path[0]:{x:hero.x,y:hero.y};if(hero.path.length>1)return;
   if(hero.path.length===1&&Math.hypot(base.x-hero.px,base.y-hero.py)>.45)return;
-  const next={x:base.x+d[0],y:base.y+d[1]};if(!state.room.walkable(next.x,next.y)||state.room.gateAt(base.x,base.y))return;
+  if(hero.path.length&&state.room.gateAt(base.x,base.y))return;
   // Append rather than re-route, so a turn never doubles back mid-tile.
-  if(hero.path.length){hero.path.push(next);hero.moving=true;}else state.walkTo(next);
+  const next=keySteps(state.room,base,way);if(next.length){hero.path.push(...next);hero.moving=true;}
+ }
+ // A finger (or the mouse) kept down leads the traveller: toward it, around
+ // whatever is in the way, and on through an exit for as long as it stays. A
+ // short press is still a tap, and letting go stops at the next cell.
+ const HOLD_MS=220,TAP_MS=450;
+ function lead(now){
+  if(!contact||multiple)return;contact.at??=now;
+  if(!contact.hold){if(now-contact.at<HOLD_MS&&!contact.dragged||contact.generation!==state.generation)return;contact.hold=true;}
+  if(paused()){letGo();contact=null;return;}
+  if(state.transition||now-(contact.asked??-Infinity)<90)return;contact.asked=now;
+  const l=layout(),hero=state.hero,p={x:(contact.nowX-l.x)/(32*l.scale)-.5,y:(contact.nowY-l.y)/(32*l.scale)-.5};
+  // Under the finger is far enough, unless it points out past an edge.
+  if(!sideAsked(p)&&Math.hypot(p.x-hero.px,p.y-hero.py)<.7){state.stop();return;}
+  state.walkToward(p);
+ }
+ function letGo(){if(contact?.hold)state.stop();}
+ // A key already held in the direction of the crossing, or a leading finger,
+ // walks on across the edge. Anything pressed during the slide waits for a
+ // fresh press, so nothing ever turns back by itself.
+ function carryOn(){
+  const way=FIXED_DIRECTIONS[state.transition?.direction];held.forEach(k=>{const d=dirs[k];if(!way||!d||d[0]!==way.dx||d[1]!==way.dy)latched.add(k);});
+  if(!contact?.hold)cancel();
  }
  // The next board's music is asked for as the slide begins, so its loop is
  // prepared and crossfaded while the screen moves rather than after it.
@@ -43,7 +69,7 @@ export function createFixedScreenView({stage,paused,audible,onAmbient,onPlace,on
   areaClock=0;const next=playlists.advance(lastArea);if(next&&next!==lastCue){lastCue=next;onRotate(next);}
  }
  const state=createFixedJourney({onRoom:r=>{enteredAt=performance.now();forgetBoards();canvas.setAttribute('aria-label','画面切替の旅：'+r.name);onPlace(r);cue(r);paintAt=-Infinity;},onTalk,onReturn,
-  onStep:(d,t)=>onStep(d,t==='b'?'+':t==='s'||state.room.land==='stone'||state.room.land==='ridge'?'study-stone':state.room.land==='salt'||state.room.land==='shore'||state.room.dry?'study-silt':t==='g'?'g':'='),onTransition:()=>{held.forEach(k=>latched.add(k));cancel();if(state.transition)cue(state.transition.to);}});
+  onStep:(d,t)=>onStep(d,t==='b'?'+':t==='s'||state.room.land==='stone'||state.room.land==='ridge'?'study-stone':state.room.land==='salt'||state.room.land==='shore'||state.room.dry?'study-silt':t==='g'?'g':'='),onTransition:()=>{carryOn();if(state.transition)cue(state.transition.to);}});
  const water=createAmbienceDirector(fixedAmbientSources(state.rooms));
  // The next board is prepared in small steps while the traveller is still on
  // this one: first where the route or the nearest exit leads, then the rest.
@@ -83,16 +109,31 @@ export function createFixedScreenView({stage,paused,audible,onAmbient,onPlace,on
   // to the nearest open ground beside it, like stepping up to an obstacle.
   // Water stays a plain collision surface, and the outer edge cells stay
   // inert, so a blocked edge never becomes an exit.
+  if(room.tileAt(p.x,p.y)==='w'){ripple={x,y,at:null};return;}
   if(p.x<1||p.y<1||p.x>13||p.y>13||!['o','h','t',' '].includes(room.tileAt(p.x,p.y)))return;
   const near=[];for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const q={x:p.x+dx,y:p.y+dy};if((dx||dy)&&room.walkable(q.x,q.y)&&!room.gateAt(q.x,q.y))near.push(q);}
   near.sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y)||Math.hypot(a.x-hero.x,a.y-hero.y)-Math.hypot(b.x-hero.x,b.y-hero.y));
   for(const q of near)if(state.walkTo(q))return;
  }
- function cancel(){const ids=[...contacts];contact=null;contacts.clear();multiple=false;for(const id of ids){cancelled.add(id);if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}while(cancelled.size>32)cancelled.delete(cancelled.values().next().value);}
+ // Touching water answers with a small ring on the water, and nothing else.
+ let ripple=null;
+ function drawRipple(now,reduced){
+  if(!ripple)return;ripple.at??=now;const t=(now-ripple.at)/620,l=layout();if(t>=1||state.transition){ripple=null;return;}
+  c.save();c.strokeStyle='#f1f5ea';c.lineWidth=1.4*l.scale+.4;for(const lag of reduced?[0]:[0,.28]){const k=reduced?.5:(t-lag)/(1-lag);if(k<=0)continue;c.globalAlpha=.6*(1-k);c.beginPath();c.ellipse(ripple.x,ripple.y,(4+11*k)*l.scale,(2.2+6*k)*l.scale,0,0,Math.PI*2);c.stroke();}c.restore();
+ }
+ function cancel(){const ids=[...contacts];letGo();contact=null;contacts.clear();multiple=false;for(const id of ids){cancelled.add(id);if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}while(cancelled.size>32)cancelled.delete(cancelled.values().next().value);}
  document.addEventListener('pointerdown',e=>cancelled.delete(e.pointerId),true);
  window.addEventListener('click',e=>{if(cancelled.delete(e.pointerId)){e.preventDefault();e.stopImmediatePropagation();}},true);
- canvas.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);contacts.add(e.pointerId);if(contacts.size>1){multiple=true;contact=null;return;}if(!state.transition){const r=canvas.getBoundingClientRect();contact={id:e.pointerId,x:e.clientX-r.left,y:e.clientY-r.top,generation:state.generation};}});
- canvas.addEventListener('pointerup',e=>{const a=contact,r=canvas.getBoundingClientRect();contacts.delete(e.pointerId);contact=null;if(a&&!multiple&&a.id===e.pointerId&&a.generation===state.generation&&Math.hypot(e.clientX-r.left-a.x,e.clientY-r.top-a.y)<=9)tap(e.clientX-r.left,e.clientY-r.top);if(!contacts.size)multiple=false;});
+ canvas.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);contacts.add(e.pointerId);if(contacts.size>1){multiple=true;letGo();contact=null;return;}if(!state.transition){const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;contact={id:e.pointerId,x,y,nowX:x,nowY:y,generation:state.generation,pressed:performance.now(),at:null,hold:false,dragged:false};}});
+ canvas.addEventListener('pointermove',e=>{if(contact?.id!==e.pointerId)return;const r=canvas.getBoundingClientRect();contact.nowX=e.clientX-r.left;contact.nowY=e.clientY-r.top;if(Math.hypot(contact.nowX-contact.x,contact.nowY-contact.y)>14)contact.dragged=true;});
+ canvas.addEventListener('pointerup',e=>{
+  const a=contact,r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;contacts.delete(e.pointerId);
+  if(a&&!multiple&&a.id===e.pointerId){
+   const still=!a.dragged&&Math.hypot(x-a.x,y-a.y)<=9,brief=!a.hold||performance.now()-a.pressed<TAP_MS;
+   if(a.generation===state.generation&&still&&brief){contact=null;tap(x,y);}else{letGo();contact=null;}
+  }else contact=null;
+  if(!contacts.size)multiple=false;
+ });
  canvas.addEventListener('pointercancel',cancel);canvas.addEventListener('lostpointercapture',e=>{if(contacts.has(e.pointerId))cancel();});canvas.addEventListener('contextmenu',e=>e.preventDefault());
  window.addEventListener('blur',()=>{cancel();held.clear();latched.clear();});document.addEventListener('visibilitychange',()=>{if(document.hidden){cancel();held.clear();latched.clear();}});
  window.addEventListener('keyup',e=>{held.delete(e.key);latched.delete(e.key);});
@@ -104,18 +145,22 @@ export function createFixedScreenView({stage,paused,audible,onAmbient,onPlace,on
   projectHero(){return project({x:state.hero.px,y:state.hero.py});},
   key(e){
    if(e.key==='Enter'&&state.room.returnStone&&Math.hypot(state.hero.x-state.room.returnStone.x,state.hero.y-state.room.returnStone.y)<1.6){e.preventDefault();inspect(state.room.returnStone,'return');return;}
-   const d=dirs[e.key];if(!d)return;e.preventDefault();if(state.transition){held.add(e.key);latched.add(e.key);return;}
+   const d=dirs[e.key];if(!d)return;e.preventDefault();
    // Auto-repeat is ignored: a held key is continued in frame() without the
    // stop-start of waiting for the next repeat event at every tile.
-   if(e.repeat)return;held.delete(e.key);held.add(e.key);
+   if(e.repeat&&held.has(e.key))return;held.delete(e.key);held.add(e.key);if(state.transition){latched.add(e.key);return;}
    // Mid-step, finish the current tile and turn from there (or turn straight
    // back), instead of snapping back to the last tile to re-route.
-   const hero=state.hero,base=hero.path[0];
-   if(base&&!state.room.gateAt(base.x,base.y)){const next={x:base.x+d[0],y:base.y+d[1]};hero.arrival=null;if(next.x===hero.x&&next.y===hero.y)hero.path=[{x:hero.x,y:hero.y}];else hero.path=state.room.walkable(next.x,next.y)?[base,next]:[base];hero.moving=true;return;}
-   state.walkTo({x:hero.x+d[0],y:hero.y+d[1]});
+   const hero=state.hero,base=hero.path[0],way=heading();if(!way)return;
+   // The second key of a diagonal, pressed as the first step begins, makes the
+   // whole step slant from the start.
+   if(base&&way.x&&way.y&&Math.hypot(hero.px-hero.x,hero.py-hero.y)<.35){const next=keySteps(state.room,{x:hero.x,y:hero.y},way);if(next.length===2){hero.arrival=null;hero.path=next;hero.moving=true;return;}}
+   if(base&&!state.room.gateAt(base.x,base.y)){const next=keySteps(state.room,base,way);hero.arrival=null;hero.path=next.length===1&&next[0].x===hero.x&&next[0].y===hero.y?next:[base,...next];hero.moving=true;return;}
+   if(base)return;
+   const next=keySteps(state.room,{x:hero.x,y:hero.y},way);if(next.length){hero.arrival=null;hero.path=next;hero.moving=true;}
   },
   frame(now,reduced){
-   const dt=last===null?0:(now-last)/1000;last=now;if(state.active){steer();prepareExit();rotate(Math.min(dt,.25));}state.update(dt,{paused:paused(),reduced});
+   const dt=last===null?0:(now-last)/1000;last=now;if(state.active){lead(now);steer();prepareExit();rotate(Math.min(dt,.25));}state.update(dt,{paused:paused(),reduced});
    if(!state.active)return;
    const sound=water.update(fixedListeningPosition(state),now,!paused()&&audible());onAmbient(sound.levels,sound.events);
    canvas.setAttribute('aria-busy',String(!!state.transition||state.hero.path.length>0));
@@ -126,7 +171,8 @@ export function createFixedScreenView({stage,paused,audible,onAmbient,onPlace,on
    // Exit names rise on arrival and near their exit, then settle away.
    const since=now-enteredAt,end=state.hero.path.at(-1),gate=end&&state.room.gateAt(end.x,end.y),stone=state.hero.arrival?.kind==='return';
    const labels={arrival:reduced?(since<2600?1:0):Math.max(0,Math.min(1,1-(since-1800)/900)),target:gate?gate.direction:stone?'stone':null};
-   drawFixedRoom(c,state.room,state.hero,screen,reduced?0:now,{rooms:state.rooms,transition:state.transition,destination:state.hero.path.at(-1),labels});
+   drawFixedRoom(c,state.room,state.hero,screen,reduced?0:now,{rooms:state.rooms,transition:state.transition,destination:contact?.hold?null:state.hero.path.at(-1),labels});
+   drawRipple(now,reduced);
    if(state.hero.moving)prepareBoards(now);
   },
   drawMap(mini,zoneList){
@@ -155,7 +201,10 @@ export function createFixedScreenView({stage,paused,audible,onAmbient,onPlace,on
    }
    zoneList.after(guide);
   },
-  mapTap(x,y,mini){const r=mini.getBoundingClientRect(),chart=fixedChartSize(),wx=(x-r.left)/r.width*chart.w,wy=(y-r.top)/r.height*chart.h,col=Math.floor(wx/15),row=Math.floor(wy/15),target=state.rooms.find(a=>a.col===col&&a.row===row);if(!target)return;if(target===state.room)state.walkTo({x:Math.floor(wx)%15,y:Math.floor(wy)%15});else{const d=Object.keys(state.room.connections).find(d=>state.room.connections[d]===target.id);if(d)state.walkTo(gatePoint(d,state.room));}}
+  mapTap(x,y,mini){const r=mini.getBoundingClientRect(),chart=fixedChartSize(),wx=(x-r.left)/r.width*chart.w,wy=(y-r.top)/r.height*chart.h,col=Math.floor(wx/15),row=Math.floor(wy/15),target=state.rooms.find(a=>a.col===col&&a.row===row);if(!target)return;if(target===state.room)state.walkTo({x:Math.floor(wx)%15,y:Math.floor(wy)%15});else{
+   // A farther land: walk the next stretch of the way there, as the paper
+   // map's own destinations do. Nothing is remembered beyond this board.
+   const d=nextWalkingLeg(state.rooms,state.room.id,target.id).direction;if(d)state.walkTo(gatePoint(d,state.room));}}
  };
  return view;
 }

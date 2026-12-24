@@ -8,6 +8,7 @@ import {applyFixedAreas} from './fixed-areas.js';
 import {placeFixedFeatures} from './fixed-features.js';
 import {routeJourneyWalk} from './journey-world.js';
 import {segmentDistance} from './landscape-geometry.js';
+import {SOFT_START,advanceBody,holdTarget,straightRoute,walkingGround,walkingPace} from './fixed-walk.js';
 
 // An independent comparison area. These cells never replace the pilgrimage.
 export const FIXED_SIZE=15,FIXED_TILE=32,FIXED_CUE='6:2',FIXED_SLIDE_MS=560;
@@ -141,10 +142,10 @@ export function fixedLayout(width,height){
  const scale=Math.min(.9,(width-24)/(15*32),(height-24)/(18*32));
  return {scale,x:(width-15*32*scale)/2,y:height-18-15*32*scale,width:15*32*scale,height:15*32*scale,skyDepth:height>=width?96:128};
 }
-const traveller=p=>({x:p.x,y:p.y,px:p.x,py:p.y,path:[],arrival:null,moving:false,stride:0,face:'up'});
+const traveller=p=>({x:p.x,y:p.y,px:p.x,py:p.y,path:[],arrival:null,moving:false,stride:0,face:'up',pace:SOFT_START});
 export function createFixedJourney({onRoom=()=>{},onStep=()=>{},onTalk=()=>{},onReturn=()=>{},onTransition=()=>{}}={}){
  const rooms=makeFixedRooms();let active=false,room=rooms.find(r=>r.id===FIXED_START.room),hero=traveller(FIXED_START),transition=null,generation=0;
- function finish(){if(!transition)return;room=transition.to;hero=traveller(transition.landing);transition=null;generation++;onRoom(room);}
+ function finish(){if(!transition)return;room=transition.to;hero={...traveller(transition.landing),face:hero.face,pace:1};transition=null;generation++;onRoom(room);}
  function cross(gate,reduced){
   const dir=FIXED_DIRECTIONS[gate.direction],to=rooms.find(r=>r.id===gate.to),p={x:dir.dx?dir.dx>0?1:13:hero.x,y:dir.dy?dir.dy>0?1:13:hero.y};
   if(!to.walkable(p.x,p.y))throw Error('Blocked fixed-screen arrival');
@@ -159,23 +160,39 @@ export function createFixedJourney({onRoom=()=>{},onStep=()=>{},onTalk=()=>{},on
   finishTransition:finish,
   walkTo(target,arrival=null){
    if(!active||transition||!room.walkable(target.x,target.y))return false;
-   // Interior taps cannot take a cheaper route through an exit on the way.
-   const bounded={...room,walkable:(x,y)=>room.walkable(x,y)&&(!room.gateAt(x,y)||(x===target.x&&y===target.y))};
-   const path=routeJourneyWalk(bounded,hero,target);if(!path)return false;
-   hero.path=path;hero.arrival=arrival;hero.moving=path.length>0;return true;
+   // Interior taps cannot take a cheaper route through an exit on the way,
+   // and walk around people unless the only way leads past them.
+   const end=room.gateAt(target.x,target.y)?target:null,open=(x,y)=>room.walkable(x,y)&&(!room.gateAt(x,y)||(x===target.x&&y===target.y)),people=room.npcs;
+   const around=(x,y)=>open(x,y)&&(!people.some(n=>n.x===x&&n.y===y)||(x===target.x&&y===target.y));
+   const path=routeJourneyWalk({...room,walkable:around},hero,target)||routeJourneyWalk({...room,walkable:open},hero,target);if(!path)return false;
+   // A route begun mid-step first keeps the cell already being entered.
+   const transit=Math.hypot(hero.px-hero.x,hero.py-hero.y)>.0001&&hero.path.length,start=transit?path[0]:{x:hero.x,y:hero.y},rest=transit?path.slice(1):path,free=walkingGround(room,end,path);
+   hero.path=[...(transit?[start]:[]),...straightRoute(room,free,start,rest)];hero.arrival=arrival;hero.moving=hero.path.length>0;return true;
   },
-  stop(){if(!transition){hero.path=hero.path.slice(0,1);hero.arrival=null;}},
+  // A held finger: walk toward the point (in cells) for as long as it is asked.
+  walkToward(point){
+   if(!active||transition)return false;
+   const transit=Math.hypot(hero.px-hero.x,hero.py-hero.y)>.0001&&hero.path.length,target=holdTarget(room,transit?hero.path[0]:{x:hero.x,y:hero.y},point);
+   if(!target)return false;const end=hero.path.at(-1);
+   if(end?end.x===target.x&&end.y===target.y:target.x===hero.x&&target.y===hero.y)return true;
+   return this.walkTo(target);
+  },
+  // Halt on the next cell that lies on the line being walked.
+  stop(){
+   if(transition)return;hero.arrival=null;const path=hero.path;if(!path.length)return;
+   const to=path.includes(hero.aim)?hero.aim:path[0],dx=to.x-hero.px,dy=to.y-hero.py,d=Math.hypot(dx,dy)||1;
+   const k=path.slice(0,3).findIndex(p=>{const x=p.x-hero.px,y=p.y-hero.py;return x*dx+y*dy>=0&&Math.hypot(x,y)<=1.3&&Math.abs(x*dy-y*dx)/d<.25;});
+   hero.path=path.slice(0,Math.max(0,k)+1);
+  },
   update(dt,{paused=false,reduced=false}={}){
    if(!active)return;if(paused){hero.moving=false;return;}
    dt=Math.max(0,Math.min(.08,dt));
    if(transition){transition.elapsed+=dt*1000;if(reduced||transition.elapsed>=transition.duration)finish();return;}
-   let remaining=dt*5.7;
-   while(remaining>0&&hero.path.length){
-    const step=hero.path[0],dx=step.x-hero.px,dy=step.y-hero.py,d=Math.hypot(dx,dy),travel=Math.min(d,remaining);
-    if(travel){onStep(travel,room.tileAt(step.x,step.y));hero.stride+=travel*Math.PI/18;hero.face=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'down':'up';}
-    if(d<=remaining+.0001){hero.x=hero.px=step.x;hero.y=hero.py=step.y;hero.path.shift();remaining-=d;const g=room.gateAt(step.x,step.y);if(g){cross(g,reduced);return;}}
-    else{hero.px+=dx/d*remaining;hero.py+=dy/d*remaining;remaining=0;}
-   }
+   if(hero.path.length){
+    const end=hero.path.at(-1),left=hero.path.length>2?Infinity:Math.hypot(end.x-hero.px,end.y-hero.py),step=walkingPace(hero.pace,dt,left,!room.gateAt(end.x,end.y));hero.pace=step.pace;
+    const reached=advanceBody(room,hero,dt*step.speed,(travel,cell)=>{onStep(travel,room.tileAt(cell.x,cell.y));hero.stride+=travel*Math.PI/18;}),gate=reached&&room.gateAt(reached.x,reached.y);
+    if(gate){cross(gate,reduced);return;}
+   }else hero.pace=SOFT_START;
    hero.moving=hero.path.length>0;
    if(!hero.moving&&hero.arrival){const a=hero.arrival;hero.arrival=null;if(a.kind==='return')onReturn();else onTalk(a.name,a.lines);}
   }
