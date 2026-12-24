@@ -97,7 +97,9 @@ function crowns(c,room,col,cells){
   for(let k=0;k<2;k++){const cx=x*32+8+noise(gx,gy,k)*16,cy=y*32+8+noise(gx,gy,k+4)*16,r=13+noise(gx,gy,k+8)*6;drawLeafCluster(c,cx,cy,r,r*.84,[d,m,mix(l,m,.35)],noise(gx,gy,k+12));}
  }
 }
-const caches=new Map(),CACHE_LIMIT=14,RES=2;
+const caches=new Map(),CACHE_LIMIT=10,RES=2;
+// Safari keeps the memory of a dropped canvas until it is made empty.
+function trimCache(map){while(map.size>CACHE_LIMIT){const [key,old]=map.entries().next().value;old.width=old.height=0;map.delete(key);}}
 // A static 15 x 15 surroundings layer per board, cached for the visible few.
 export function surroundingsLayer(room){
  const key=room.id;if(caches.has(key)){const v=caches.get(key);caches.delete(key);caches.set(key,v);return v;}
@@ -114,7 +116,7 @@ export function surroundingsLayer(room){
  if(kind==='canopy')crowns(c,room,col,voids);
  // Deeper in a meadow or garden's thicket stand a few round trees.
  if(kind==='grass'||kind==='garden'){const inner=voids.filter(([x,y])=>![[0,-1],[0,1],[-1,0],[1,0]].some(([dx,dy])=>walk(room.tileAt(x+dx,y+dy)))&&noise(Math.round(room.col)*15+x,Math.round(room.row)*15+y,90)<.22);crowns(c,room,[mix(col[0],'#2f5444',.35),mix(col[1],'#43705a',.3),mix(col[2],'#8fb27a',.3)],inner);}
- caches.set(key,canvas);while(caches.size>CACHE_LIMIT)caches.delete(caches.keys().next().value);
+ caches.set(key,canvas);trimCache(caches);
  return canvas;
 }
 export function drawSurroundings(c,room){const layer=surroundingsLayer(room);if(layer)c.drawImage(layer,0,0,480,480);}
@@ -394,7 +396,7 @@ export function groundLayer(room,light=null,tints=null){
   if(t==='b'||t==='d')crossing(c,room,x,y,kind,gx0+x,gy0+y,g);
  }
  bushWall(c,room,kind);
- groundCaches.set(key,canvas);while(groundCaches.size>CACHE_LIMIT)groundCaches.delete(groundCaches.keys().next().value);
+ groundCaches.set(key,canvas);trimCache(groundCaches);
  return canvas;
 }
 // The thicket's edge: round bushes (meadow, garden) or tree crowns (forest)
