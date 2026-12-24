@@ -97,7 +97,9 @@ function crowns(c,room,col,cells){
   for(let k=0;k<2;k++){const cx=x*32+8+noise(gx,gy,k)*16,cy=y*32+8+noise(gx,gy,k+4)*16,r=13+noise(gx,gy,k+8)*6;drawLeafCluster(c,cx,cy,r,r*.84,[d,m,mix(l,m,.35)],noise(gx,gy,k+12));}
  }
 }
-const caches=new Map(),CACHE_LIMIT=14,RES=2;
+// Boards keep one finished picture each (fixed-screen-art.js); these larger
+// sheets are only needed while that picture is made.
+const caches=new Map(),CACHE_LIMIT=4,RES=2;
 // A static 15 x 15 surroundings layer per board, cached for the visible few.
 export function surroundingsLayer(room){
  const key=room.id;if(caches.has(key)){const v=caches.get(key);caches.delete(key);caches.set(key,v);return v;}

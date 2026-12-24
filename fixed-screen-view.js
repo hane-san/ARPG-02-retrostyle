@@ -1,6 +1,6 @@
 import {WALKING_DESTINATIONS,nextWalkingLeg} from './fixed-trails.js';
-import {createFixedJourney,fixedLayout,gatePoint,fixedExitTarget,fixedChartSize} from './fixed-screens.js';
-import {drawFixedRoom,releaseFixedArt} from './fixed-screen-art.js';
+import {createFixedJourney,fixedLayout,gatePoint,fixedExitTarget,fixedExitMarker,fixedChartSize,FIXED_DIRECTIONS} from './fixed-screens.js';
+import {drawFixedRoom,releaseFixedArt,warmFixedRoom} from './fixed-screen-art.js';
 import {fixedSource} from './fixed-journey-data.js';
 import {pickJourneyTap} from './journey-tap.js';
 import {fixedAmbientSources,fixedListeningPosition} from './fixed-landmarks.js';
@@ -42,9 +42,24 @@ export function createFixedScreenView({stage,paused,audible,onAmbient,onPlace,on
   areaClock+=dt;if(areaClock<areaPieceSeconds(pieceSeconds(lastCue)))return;
   areaClock=0;const next=playlists.advance(lastArea);if(next&&next!==lastCue){lastCue=next;onRotate(next);}
  }
- const state=createFixedJourney({onRoom:r=>{enteredAt=performance.now();canvas.setAttribute('aria-label','画面切替の旅：'+r.name);onPlace(r);cue(r);paintAt=-Infinity;},onTalk,onReturn,
+ const state=createFixedJourney({onRoom:r=>{enteredAt=performance.now();forgetBoards();canvas.setAttribute('aria-label','画面切替の旅：'+r.name);onPlace(r);cue(r);paintAt=-Infinity;},onTalk,onReturn,
   onStep:(d,t)=>onStep(d,t==='b'?'+':t==='s'||state.room.land==='stone'||state.room.land==='ridge'?'study-stone':state.room.land==='salt'||state.room.land==='shore'||state.room.dry?'study-silt':t==='g'?'g':'='),onTransition:()=>{held.forEach(k=>latched.add(k));cancel();if(state.transition)cue(state.transition.to);}});
  const water=createAmbienceDirector(fixedAmbientSources(state.rooms));
+ // The next board is prepared in small steps while the traveller is still on
+ // this one: first where the route or the nearest exit leads, then the rest.
+ // One step at a time, and a slow device rests several times as long as each
+ // step took, so walking itself never waits.
+ const warmed=new Set();let warming=null,warmId=null,warmNext=0;
+ function prepareBoards(now){
+  if(state.transition||now<warmNext)return;
+  const hero=state.hero,end=hero.path.at(-1),gate=end&&state.room.gateAt(end.x,end.y),reach=d=>{const m=fixedExitMarker(d,state.room);return gate?.direction===d?-1:Math.hypot(m.x-hero.px,m.y-hero.py);};
+  const next=Object.keys(state.room.connections).sort((a,b)=>reach(a)-reach(b)).map(d=>[d,state.room.connections[d]]).find(([,id])=>!warmed.has(id));
+  if(!next){warmNext=now+500;return;}const [d,id]=next,began=performance.now();
+  if(warmId!==id){const to=state.rooms.find(r=>r.id===id),v=FIXED_DIRECTIONS[d],landing={px:v.dx?v.dx>0?1:13:hero.px,py:v.dy?v.dy>0?1:13:hero.py};warmId=id;warming=warmFixedRoom(c,to,state.rooms,screen,landing,now);}
+  if(warming.next().done){warmed.add(id);warmId=warming=null;}
+  const took=performance.now()-began;warmNext=now+Math.min(400,Math.max(20,took*(gate?2:state.hero.moving?7:4)));
+ }
+ function forgetBoards(){warmed.clear();warmId=warming=null;warmNext=0;}
  const layout=()=>fixedLayout(screen.w,screen.h),project=p=>{const l=layout();return {x:l.x+(p.x+.5)*32*l.scale,y:l.y+(p.y+.5)*32*l.scale};};
  function inspect(item,kind){const p=item.entrance||item;state.walkTo(p,{kind,name:item.name,lines:item.lines});}
  function npc(n){const steps=[[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy])=>({x:n.x+dx,y:n.y+dy})).filter(p=>state.room.walkable(p.x,p.y)).sort((a,b)=>Math.hypot(a.x-state.hero.x,a.y-state.hero.y)-Math.hypot(b.x-state.hero.x,b.y-state.hero.y));for(const p of steps)if(state.walkTo(p,{kind:'talk',name:n.name,lines:n.lines}))break;}
@@ -85,7 +100,7 @@ export function createFixedScreenView({stage,paused,audible,onAmbient,onPlace,on
   get active(){return state.active;},get areaCue(){return lastCue;},get room(){return state.room;},get transitioning(){return !!state.transition;},canvas,
   enter(){cancel();held.clear();latched.clear();lastCue=null;lastQuiet=false;lastArea=null;areaClock=0;state.enter();canvas.hidden=false;document.body.classList.add('fixed-sample');const r=stage.getBoundingClientRect();view.resize({...screen,w:r.width,h:r.height});last=null;paintAt=-Infinity;canvas.focus({preventScroll:true});},
   leave(){document.getElementById('fixedDestinations')?.remove();releaseFixedArt(c);state.leave();water.update({x:0,y:0},performance.now(),false);onAmbient([],[]);cancel();held.clear();latched.clear();canvas.hidden=true;canvas.setAttribute('aria-busy','false');canvas.width=canvas.height=1;document.body.classList.remove('fixed-sample');},
-  resize(value){screen={...value};cancel();if(state.active){canvas.width=Math.max(1,Math.round(screen.w*screen.dpr));canvas.height=Math.max(1,Math.round(screen.h*screen.dpr));state.finishTransition();}paintAt=-Infinity;},
+  resize(value){screen={...value};cancel();if(state.active){canvas.width=Math.max(1,Math.round(screen.w*screen.dpr));canvas.height=Math.max(1,Math.round(screen.h*screen.dpr));state.finishTransition();}forgetBoards();paintAt=-Infinity;},
   projectHero(){return project({x:state.hero.px,y:state.hero.py});},
   key(e){
    if(e.key==='Enter'&&state.room.returnStone&&Math.hypot(state.hero.x-state.room.returnStone.x,state.hero.y-state.room.returnStone.y)<1.6){e.preventDefault();inspect(state.room.returnStone,'return');return;}
@@ -104,12 +119,15 @@ export function createFixedScreenView({stage,paused,audible,onAmbient,onPlace,on
    if(!state.active)return;
    const sound=water.update(fixedListeningPosition(state),now,!paused()&&audible());onAmbient(sound.levels,sound.events);
    canvas.setAttribute('aria-busy',String(!!state.transition||state.hero.path.length>0));
-   const frame=state.transition?1000/60:state.hero.moving?1000/45:1000/24;if(now-paintAt<frame)return;paintAt=now;
+   // Walking and sliding are painted on every screen refresh; a resting board
+   // (swaying grass, water, smoke) about twenty times a second.
+   if(!state.transition&&!state.hero.moving&&now-paintAt<1000/24-2){prepareBoards(now);return;}paintAt=now;
    c.setTransform(screen.dpr,0,0,screen.dpr,0,0);c.fillStyle='#b6d5d7';c.fillRect(0,0,screen.w,screen.h);
    // Exit names rise on arrival and near their exit, then settle away.
    const since=now-enteredAt,end=state.hero.path.at(-1),gate=end&&state.room.gateAt(end.x,end.y),stone=state.hero.arrival?.kind==='return';
    const labels={arrival:reduced?(since<2600?1:0):Math.max(0,Math.min(1,1-(since-1800)/900)),target:gate?gate.direction:stone?'stone':null};
    drawFixedRoom(c,state.room,state.hero,screen,reduced?0:now,{rooms:state.rooms,transition:state.transition,destination:state.hero.path.at(-1),labels});
+   if(state.hero.moving)prepareBoards(now);
   },
   drawMap(mini,zoneList){
    const chart=fixedChartSize();mini.width=810;mini.height=mini.width*chart.h/chart.w;mini.style.aspectRatio=String(chart.w/chart.h);mini.style.setProperty('--atlas-aspect',chart.w/chart.h);const g=mini.getContext('2d'),s=mini.width/chart.w;g.clearRect(0,0,mini.width,mini.height);g.fillStyle='#c9dce0';g.fillRect(0,0,mini.width,mini.height);
