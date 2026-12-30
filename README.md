@@ -4,11 +4,13 @@
 
 戦闘、敵、ターン制、キャラクター選択、攻撃／待機コマンドはありません。『英雄叙事詩』側のゲームとは完全に独立した実験です。
 
-**開発・引継ぎの入口**： [AGENTS.md](AGENTS.md)（ChatGPT/Codex/Claude Code共通の契約）・[開発手順](docs/DEVELOPMENT.md)・[設計](docs/DESIGN.md)・[採用判断](docs/DECISIONS.md)・[残課題](docs/ROADMAP.md)・[品質検証](docs/QA.md)。
+**開発・引継ぎの入口**： [AGENTS.md](AGENTS.md)（ChatGPT/Codex/Claude Code共通の契約）・[開発の手引き](docs/DEVELOPMENT.md)・[設計](docs/DESIGN.md)・[採用判断](docs/DECISIONS.md)・[残課題](docs/ROADMAP.md)・[品質検証](docs/QA.md)。
 
 ## 現在の入口
 
-公開URLとローカルの `/` は、円形草原と湖をめぐる112×88の旅から始まります。村や茶屋では寄り、草原・湖・夕景では引く、場所に応じた画角で歩けます（街3・街道4・広大5。1/2は将来の近景・屋内用）。草原湖の既存URL `?journey=1` も使えます。詳しい仕様と音の修正は [JOURNEY-PRESENTATION](docs/JOURNEY-PRESENTATION.md)。未統合ブランチの変更はマージ後に公開へ反映されます。
+公開URLとローカルの `/` は、**100枚の画面を一枚ずつ渡り歩く旅**から始まります。地図の真ん中から出発し、道の先の出口をくぐると、となりの土地へ画面が切り替わります。歩き方と描き方は [FIXED-WALKING-FEEL](docs/FIXED-WALKING-FEEL.md)、土地の一覧は [FIXED-HUNDRED-ATLAS](docs/FIXED-HUNDRED-ATLAS.md)。
+
+切れ目なく歩ける、つながった巡礼の世界は **`?walk=1`**。手引きからも切り替えられます。
 
 以前の潮環群島と星風回廊は **`?mode=classic`**、台場ミニは **`?prototype=1`**。手引きからも行き来できます。
 
@@ -57,8 +59,10 @@ Node.js 22+。GitHub ActionsはPRとmain更新時に、地形・各地区の到�
 
 ## 構成
 
-現在の入口：[草原と湖の旅を遊ぶ](https://hane-san.github.io/ARPG-02-retrostyle/)。PR #15はmainへ統合済み（`14ea85b3fdceb6a730e1da462816f10d0e96275d`）。112×88の地図に円形草原、大湖、塩原、巨大な石、夕景、少数の暮らしを再構成しています。通常版・台場ミニ版は維持。ローカルは `npm run dev` の後 `http://localhost:4173/`。仕様・試遊ルート・検証範囲は [JOURNEY](docs/JOURNEY.md)、最新の受渡しは [CLAUDE-HANDOFF](docs/CLAUDE-HANDOFF.md)。
+草原と湖の旅（Issue #14）：PR #15はmainへ統合済み（`14ea85b3fdceb6a730e1da462816f10d0e96275d`）。112×88の地図に円形草原、大湖、塩原、巨大な石、夕景、少数の暮らしを再構成しています。通常版・台場ミニ版は維持。ローカルは `npm run dev` の後 `http://localhost:4173/`。仕様・試遊ルート・検証範囲は [JOURNEY](docs/JOURNEY.md)、最新の受渡しは [CLAUDE-HANDOFF](docs/CLAUDE-HANDOFF.md)。
 
+- `fixed-*.js`: 既定の入口、100枚の画面切替の旅
+- `pilgrimage-*.js` / `western-*.js` / `southeast-*.js` / `landscape-*.js`: つながった巡礼の世界（`?walk=1`）
 - `index.html` / `style.css`: UI
 - `world.js`: ４地区の地形、橋、施設、NPC、A*経路探索
 - `prototype-world.js`: 通常版の座標系を保持した小さな旅の切り出し
@@ -101,6 +105,6 @@ Node.js 22+。GitHub ActionsはPRとmain更新時に、地形・各地区の到�
 
 ## 共同開発運用（SRPG・ARPGと同じ）
 
-採用済み仕様 → Issue → 専用ブランチ → PR → 自動CI（rules / browser） → 人間の判断でmainへマージ → GitHub Pages確認。**現在は初期開発を優先し、main保護の設定は後回し**です。関連する小さな改善はまとめて進め、low/戻せるmediumの独立監査・実機試遊は遊べる区切りにまとめられます。詳しい範囲は[開発手順](docs/DEVELOPMENT.md)。AIは直接mainにpushせず、他ゲームの設計制約を混ぜません。
+変更は、作業ブランチ → PR → 必須チェック（`rules`・`browser`・`gate`）→ main の順に入ります。チェックが通れば、作業した AI がマージと公開の確認まで行います。main への直接 push・force-push は行いません。進め方は [AGENTS.md](AGENTS.md) の2節、手順は [開発の手引き](docs/DEVELOPMENT.md)。
 
 ローカルのブラウザ検査は `npm install --no-save --package-lock=false playwright@1.57.0` と `npx playwright install chromium` の後に `npm run test:browser`。詳細は [QA](docs/QA.md)。

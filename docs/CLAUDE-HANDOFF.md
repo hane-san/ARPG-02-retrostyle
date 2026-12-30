@@ -1,5 +1,7 @@
 # Claude受渡し：ARPG-02（2026-10-20）
 
+> 2026-10-20の引き継ぎの記録。今の進め方と仕様は [AGENTS.md](../AGENTS.md) を見る。
+
 正本は現在のorigin/main、CLAUDE.md → AGENTS.md / DEVELOPMENT.md。Issue #28により既定 `./` は草原湖（`?journey=1` も互換）。以前の2世界 `?mode=classic` と台場ミニ `?prototype=1` を保持する。戦闘・クエスト・進行保存は未採用。入口・5段階画角・音の新しい受渡しは [JOURNEY-PRESENTATION](JOURNEY-PRESENTATION.md)。
 
 ## Issue #30の追加修正

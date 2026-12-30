@@ -2,43 +2,59 @@
 
 ## 1. This game and the other two
 
-This is the **independent exploration game** in `hane-san/ARPG-02-retrostyle` (renamed from `hane-san/fantasy-adventure-test` on 2026-10-19, Issue #3). The other independent games are SRPG (`hane-san/SRPG-01-FEstyle`) and 3D ARPG (`hane-san/ARPG-01-SkyrimStyle`). Scope work to this repository; do not touch the others and do not reuse the SRPG combat rules or the ARPG 3D control contract.
+This is the **independent exploration game** in `hane-san/ARPG-02-retrostyle` (renamed from `hane-san/fantasy-adventure-test` on 2026-10-19, Issue #3). The other independent games are SRPG (`hane-san/SRPG-01-FEstyle`) and 3D ARPG (`hane-san/ARPG-01-SkyrimStyle`). They share nothing but the way of working.
 The display title, repository name, Pages path (`https://hane-san.github.io/ARPG-02-retrostyle/`) and the `tidal-atlas:` storage namespace are different identifiers. Do **not** rename any of them as a side effect of unrelated work, and preserve the existing Pages URL unless a separately approved rename occurs.
 
-Entry documents: [DEVELOPMENT](docs/DEVELOPMENT.md), [DESIGN](docs/DESIGN.md), [DECISIONS](docs/DECISIONS.md) (dated history, including the original text of sections moved out of this file on 2026-11-14), [ROADMAP](docs/ROADMAP.md), [QA](docs/QA.md). Claude Code reads this contract from `CLAUDE.md`. Use checked-in documents, current code, Issues and Git history as the source of truth—not private AI chat memory.
+Section 2 says how to work, section 3 what must not break. For the part you touch, also read [DEVELOPMENT](docs/DEVELOPMENT.md) (commands, risk levels, file map), [DESIGN](docs/DESIGN.md) (index) and [DECISIONS](docs/DECISIONS.md) (dated history, including the original text of sections moved out of this file on 2026-11-14). Claude Code imports this file from `CLAUDE.md`; Codex reads it directly. The source of truth is the checked-in documents, the code, Issues and Git history, not private AI chat memory.
 
-## 2. Current phase and development contract
+## 2. 進め方の原則（2026-12-30 改版）
 
-### Autopilot phase (human instruction 2026-11-14)
+はねさんの常設の指示。進め方・確認・マージについては、この節だけが正本。ほかの文書や古い Issue・PR の記録と食い違ったら、この節に従い、食い違う文のほうを直す（日付つきの記録は、当時のまま残す）。これより優先するのは、はねさんがいま出している指示だけ。
 
-This replaces the nonstop prototype phase of 2026-10-21 and the daily 15:00 afternoon run. Until the human declares a stabilization phase, this section overrides the merge wording elsewhere in this file, in `CLAUDE.md`, in `docs/DEVELOPMENT.md` and in the steward skill. How the parts work: [docs/AUTOPILOT.md](docs/AUTOPILOT.md).
+### 進め方
 
-- **Flow**: Issues from the owner account (filed from GPT/Claude chats or other AIs) are triaged automatically (labels only). `lane/auto` (low/medium risk) is implemented one at a time per repository by the Claude Code scheduled task 「自動操縦の見回り」 (daily around 4:00 JST; a 13:00 run may be added later), which opens a ready PR containing `Closes #n` and arms auto-merge. `lane/claude` (high risk) is implemented when the human asks Claude Code directly. Every adopted PR merges through GitHub auto-merge.
-- **Adopted work** = Issues and PRs created by the owner account (including GPT/Codex/Claude acting for the owner), unless the title starts with 「提案」, the body states that the change is 未採用/保留/マージ保留, or it carries a `hold`/`proposal` label. Proposals are never implemented on their own initiative.
-- **Merge condition**: the required checks `rules`, `browser` and `gate` succeed on the head commit and the PR does not conflict with `main`. **GitHub's auto-merge feature is allowed** and is the normal way PRs merge (merge commit). No human approval, pre-merge audit or time window is required. A session may also merge a passing adopted PR itself with a normal merge commit.
-- **Safety**: if `main` CI fails, the main guard opens a "main is red" Issue labelled `autopilot-stop`; while any `autopilot-stop` Issue is open the scheduled task implements nothing new and opens a revert PR instead. Closing the Issue resumes. Anything that must not merge gets `hold`.
-- Human playtests, independent audit, physical iPhone and ear listening are batched to the evening play session. Record them as unverified; never call them done.
-- Still prohibited: direct push to `main`, force-push or history rewrite, PR approvals, AI changes to repository Settings/Secrets/Variables/Rulesets, deleting or weakening tests, renaming the repository/display title/storage keys, touching other repositories, and changing `.github/workflows` except in a session the human starts to fix the autopilot wiring. Game invariants stay binding; a change that breaks them needs an explicit Issue from the human.
-- **Large changes asked of Claude Code directly**: write a short technical design in the PR body first, then implement; leave merging to auto-merge and note the result in the 「自動操縦の日報」 Issue.
-- **Supervision after merge** (when the human asks, and in the dawn patrol): audit merged PRs against the invariants, open a fix Issue or revert PR when needed, rescue `stuck` items and reconcile contradictory directions (the newest human statement wins). Procedure: `.claude/skills/steward/SKILL.md`.
-- **Scenario and direction documents**: story/world direction lives in `docs/DIRECTION.md` (created by the first PR that needs it). Direction PRs may be docs-only; only the parts the human adopted are implemented. Unadopted brainstorms stay marked 「提案」.
+1. **終わりまで止まらない。** 終わりとは、PR が main に入り、main の検査と Pages の公開が成功し、push していない変更・開いたままの自分の PR・古くなった説明が残っていないこと。途中で「続けますか」と聞かない。
+2. **細部は任されている。** 名前、見た目、音、数値の微調整、構成、作る順番、直し方など、あとから一言で変えられることは自分で決める。迷ったら、作品の方向（3節の不変条件、`docs/DESIGN.md`、`docs/DIRECTION.md`）に近いほうを選び、理由を PR に一行書く。
+3. **止まって聞くのは、次の四つだけ。** 推しを添えて一度にまとめて聞き、待つ間も、答えに左右されない部分は仕上げる。
+   - 消すと戻らないものに手を付ける（遊ぶ人の設定や保存、公開済みの曲や記録、Git の履歴）
+   - お金、アカウント、秘密の値、GitHub の Settings・Ruleset、リポジトリ名・表示名・公開 URL を変える
+   - 3節の不変条件か、はねさんが前に決めたことを破らないと実現できない
+   - 行き先が二つ以上あり、どれを選ぶかで別の作品になる
+4. **大きな仕事は、一つずつ閉じる。** 遊んで確かめられる大きさに分け、一つを「終わり」まで進めてから次に移る。使える枠や時間が残り少なければ、新しい一つを始めない。途中で止まるしかないときは、動く所までを入れるか下書き PR にして、現在地・試したこと・次の一手を書く。
+5. **動かして確かめてから「できた」と言う。** ゲームを変えたら `/verify`（`.claude/skills/verify/SKILL.md`）の手順で実際に遊び、画面を目で見る。iPhone 実機、実際の音、面白さは「未確認」と書き、確認待ちを理由に止まらない。
+6. **落ちたら、原因を見つけて直す。** 「たまたま」で片づけず、同じ手を繰り返さない。手を変えて三度試しても直らなければ、main を動く状態に戻し、分かったことと残る道を報告する。
+7. **範囲は、頼まれたことと、それを完成させるのに要ること。** 途中で出会った壊れた検査・道具・古い説明は直す。別の改善や、頼まれていない新しい仕組み（戦闘、得点、保存、神話の答えなど）は作らず、最後に一言で知らせる。
+8. **決まりは一か所に、今の形だけを書く。** 決まりが変わったら古い文を書き換え、経緯は `docs/DECISIONS.md` に日付つきで残す。「当面」「最新」の節を積み重ねない。
+9. **報告は日本語で、結論から短く。** 遊ぶ人から見て何が変わったか、確かめたこと、未確認のこと、試してほしい所。決めてほしいことがあれば最後に。会話はゆるふわお嬢様口調（一人称「わたくし」、呼び名「はねさん」）で、論理は厳密に。リポジトリの文書・PR・コードは普通の文体で書く。
 
-### Rapid-prototype rules still in force (2026-10-19)
+### 採用とマージ
 
-- Old pending review/device records are not a prerequisite for new development. The `main` Ruleset is now set by the human for the autopilot phase (required checks `rules`, `browser`, `gate`).
-- Related small improvements may share an Issue and PR. Copy the adopted Chat request into a short scope/acceptance summary and continue without repeatedly asking for the same approval. PRs can be concise: purpose, changes, checks and remaining items.
-- Low-risk and reversible medium-risk changes may batch independent review and iPhone playtests at a playable milestone. Record what was deferred. High-risk pathfinding, cross-world or storage-contract changes keep a targeted design and review.
+- **採用済み**：はねさんが会話で頼んだこと、持ち主のアカウントが立てた Issue・PR（GPT・Codex・Claude の代理を含む）。会話で頼まれた仕事に Issue は要らない。
+- **採用していない**：タイトルが「提案」で始まる、本文でこの変更を「未採用」「保留」と書いている、`hold`・`proposal` ラベルが付いている。実装もマージもしない。
+- **マージの条件**：PR の先頭のコミットで `rules`・`browser`・`gate` が成功し、main と競合しない。この条件を満たす採用済みの PR は、Claude・Codex がマージしてよい（はねさんの指示、2026-11-14）。はねさんの承認・独立監査・実機確認は条件ではなく、していなければ「未実施」と書く。
+- **マージのしかた**：作業したセッションが merge commit で入れ、main の検査と Pages の成功まで見届ける。見届けられないときだけ、GitHub の auto-merge を仕掛ける。
+- **main が赤くなったら**：ほかの作業より先に、直す PR か戻す PR を出す。`autopilot-stop` の Issue を閉じるまでが仕事。
+- **危険度 high の変更**は、PR 本文に短い技術設計を書いてから実装する。見分け方は [DEVELOPMENT](docs/DEVELOPMENT.md)。
+- **この作品の追加**：マージの前に、110曲の ID と譜面、大きな湖の水、世界の接続、`tidal-atlas:` の保存名、`./`・`?walk=1`・`?mode=classic`・`?prototype=1` の入口が変わっていないことを確かめる。
 
-### Shared development contract (same policy as SRPG / ARPG)
+### しないこと
 
-1. The human producer approves product specifications and judges playtest acceptance. Do not invent unapproved decisions or quietly turn a brainstorm into a requirement. New art, landscapes, scoring, story and mechanics require human product approval, even when another project has similar components.
-2. Start with an Issue: scope, verified acceptance criteria, non-goals, invariants, risk, tests, approved design references. Read active PRs and coordinate overlapping files.
-3. Implement from latest `origin/main` on an isolated `type/issue-topic` branch; submit a PR.
-4. Test the exact commit under review. Record failures/unknowns and evidence in the PR. The `rules` and `browser` Actions jobs are the machine checks; PASS/WARN/BLOCK are human-readable audit outcomes, not checks.
-5. Risk levels: low (docs/copy) — CI and human review may suffice; medium (UI, audio, terrain patch, camera, interactions) — review by an independent implementer/session; high (pathfinding topology, cross-world transition/save contract, world-data core) — a written technical plan and deeper independent audit. Self-review is not independent audit. The batching rule above applies during early development.
-6. iPhone/Safari playtest is batched for ordinary prototype changes and required before release acceptance during stabilization. A Chromium emulation is not a physical iPhone test.
-7. Confirm Actions and GitHub Pages after merge. Repository Settings remain human controlled. Never include access tokens, local secrets or private messages in commits.
-8. When independent audit, device testing or ear listening is unavailable, mark it explicitly as **unverified**; do not claim approval or secretly merge.
+- main への直接 push、force-push、履歴の書き換え、PR の Approve。
+- 検査を通すためのテストの削除・省略・弱体化。仕様が変わったときだけ、理由を書いて直す。
+- GitHub の Settings・Secrets・Variables・Ruleset の変更。`.github/workflows` は、検査や自動操縦の修理が仕事に含まれるときだけ変える。
+- 頼まれていないほかのリポジトリの変更。SRPG の戦闘の決まりや、3D の操作の決まりを、この作品に持ち込まない。
+- 秘密の値、個人のチャットの全文、手元の検査の画像や道具のコミット。
+
+### どこに書くか
+
+| 書くこと | 場所 |
+|---|---|
+| 今の仕様と、壊してはいけないこと | この文書の3節、[DESIGN](docs/DESIGN.md) |
+| 決めたことと、その経緯 | [DECISIONS](docs/DECISIONS.md) |
+| 残っていること、試してほしいこと | [ROADMAP](docs/ROADMAP.md) |
+| 物語・世界観の方向 | [DIRECTION](docs/DIRECTION.md)（採用された部分だけを実装する） |
+| 検査の範囲と限界 | [QA](docs/QA.md) |
+| Issue から自動で進める仕組み | [AUTOPILOT](docs/AUTOPILOT.md) |
 
 ## 3. Game invariants (current values)
 
@@ -107,4 +123,4 @@ This replaces the nonstop prototype phase of 2026-10-21 and the daily 15:00 afte
 
 ## 5. Records and handoff
 
-Record the Issue, PR, verified commit SHA, exact executed tests, risk/audit outcome, untested behaviour, live Pages result and required iPhone steps. Physical iPhone/Safari, ear listening, independent audit and human aesthetic acceptance stay **unverified** until actually performed. Adoption decisions and their history go to [DECISIONS](docs/DECISIONS.md); remaining work to [ROADMAP](docs/ROADMAP.md).
+Leave the PR, the tested commit SHA and the evidence for the next AI. Physical iPhone/Safari, listening by ear, independent audit and human aesthetic acceptance stay **unverified** until someone has actually done them.
