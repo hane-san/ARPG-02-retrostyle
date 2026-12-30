@@ -32,7 +32,7 @@
 - Node/Chromiumで合格しても、iPhone Safariの目の疲れやタップの感触を確認したことにはならない。試遊で、通常歩行の落ち着きと特殊展望の自然な出入りを確認する。
 
 
-初期開発では既存CIを確認用に維持し、main保護や必須Approveを新設しない。low/戻せるmediumの独立監査・iPhone試遊は遊べる区切りでまとめ、毎PRの前提にしない。失敗・未検証は明記する。適用範囲は[DEVELOPMENT](DEVELOPMENT.md)の現在の運用を参照。
+`rules`・`browser` と、`autopilot-gate.yml` の `gate` は、mainのRulesetで必須になっている。独立監査とiPhoneの試遊は、遊べる区切りでまとめて行い、マージの条件にしない。失敗・未検証は明記する。
 
 ## 入口・画角・音の追加検証（Issue #28 / #30）
 
